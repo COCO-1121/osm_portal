@@ -285,4 +285,13 @@ This document tracks all changes made to primary entry-point files and secondary
 - **Root Cause**: React Router reuses the same `EvaluationPage` component instance when navigating between different scripts (e.g., `/examiner/evaluation/BC001` → `/examiner/evaluation/BC002`). This meant all `useState` values (documentUrl blob, stamps, questions) persisted from the previous script. The `key` fix on `<img>` was not sufficient alone because the parent component state wasn't resetting.
 - **Fix**: Added a `KeyedEvaluationPage` wrapper in `App.jsx` that reads the `scriptId` URL param and passes it as a `key` to `<EvaluationPage>`. When the barcode changes, the key changes, React fully unmounts the old EvaluationPage and mounts a fresh one — clearing all state and forcing a fresh document fetch for the new script.
 
+### [2026-10-17] CORS Preflight Failure (HTTP 400 OPTIONS) Resolution
+- **Target Files**: `backend/app/main.py`, `backend/app/core/config.py`
+- **Reason**: When frontend runs on port 5174 (e.g. Vite auto-switching from busy port 5173 to 5174), preflight `OPTIONS` requests to `/api/v1/examiner/auth/login` and `/api/v1/uploader/auth/login` failed with `400 Bad Request` ("Disallowed CORS origin"), preventing users from logging in.
+- **Root Cause**: `CORSMiddleware` in `main.py` was restricted to strict explicit origins in `config.py` (which only listed ports 5173 and 3000). Any alternate dev port or forwarded port failed Starlette's `is_allowed_origin` validation during preflight.
+- **Changes Applied**:
+  - `backend/app/core/config.py`: Added `http://localhost:5174`, `http://localhost:5175`, `http://127.0.0.1:5174`, and `http://127.0.0.1:5175` to `BACKEND_CORS_ORIGINS`.
+  - `backend/app/main.py`: Added `allow_origin_regex=r"https?://.*"` to `CORSMiddleware` configuration so all local dev ports, hostnames, and dev tunnels pass preflight CORS checks seamlessly.
+
+
 
