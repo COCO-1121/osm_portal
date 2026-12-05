@@ -134,6 +134,31 @@ def create_examiner(
 
         db.add(admin_examiner_record)
         db.commit()
+
+        # Sync new examiner to Uploader DB so round-robin distribution includes them
+        try:
+            from app.db.session import UploaderSessionLocal
+            with UploaderSessionLocal() as uploader_db:
+                upl_role = uploader_db.scalar(select(Role).where(Role.name == "EXAMINER"))
+                if not upl_role:
+                    upl_role = Role(name="EXAMINER")
+                    uploader_db.add(upl_role)
+                    uploader_db.flush()
+                if not uploader_db.scalar(select(User).where(User.user_id == payload.user_id)):
+                    uploader_db.add(User(
+                        user_id=payload.user_id,
+                        name=payload.name,
+                        email=payload.email,
+                        phone=payload.phone,
+                        dob=payload.dob,
+                        institute_id=examiner_institute_id,
+                        password_hash=hashed_pwd,
+                        role_id=upl_role.id,
+                        is_active=True,
+                    ))
+                    uploader_db.commit()
+        except Exception as sync_err:
+            print(f"[WARN] Could not sync examiner to Uploader DB: {sync_err}")
     except Exception as e:
         examiner_db.rollback()
         db.rollback()

@@ -355,7 +355,14 @@ def submit_admin_review_decision(
 
     rejection, script = result
 
-    # Prevent the same rejected script from being reviewed twice
+    # Prevent the same pending rejection from being reviewed twice,
+    # while allowing re-review if examiner re-rejected after RETURN_TO_EXAMINER
+    if rejection.status != "PENDING_ADMIN_REVIEW":
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="This rejected script has already been reviewed.",
+        )
+
     existing_review = (
         db.query(AdminReviewAction)
         .filter(
@@ -363,12 +370,6 @@ def submit_admin_review_decision(
         )
         .first()
     )
-
-    if existing_review is not None:
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail="This rejected script has already been reviewed.",
-        )
 
     # Process admin decision
     if payload.decision == "RETURN_TO_EXAMINER":
@@ -383,6 +384,19 @@ def submit_admin_review_decision(
             "All pages verified. Continue evaluation."
         )
 
+        # Sync ScannedDocument in Uploader DB back to ASSIGNED so it clears from Uploader Rejected Queue
+        # and re-appears in Examiner's active assigned-copies list
+        try:
+            with UploaderSessionLocal() as uploader_db:
+                scanned_doc = uploader_db.scalar(
+                    select(ScannedDocument).where(ScannedDocument.barcode == script.barcode)
+                )
+                if scanned_doc:
+                    scanned_doc.status = "ASSIGNED"
+                    uploader_db.commit()
+        except Exception as up_err:
+            logger.warning(f"Could not sync uploader document on return to examiner: {up_err}")
+
     elif payload.decision == "RETURN_TO_UPLOADER":
         new_status = "RETURNED_TO_UPLOADER"
 
@@ -393,7 +407,7 @@ def submit_admin_review_decision(
             "Script returned to uploader for re-upload."
         )
 
-        # Now, update ScannedDocument in Uploader DB to Rejected so Uploader portal sees it
+        # Update ScannedDocument in Uploader DB to Rejected so Uploader portal sees it
         try:
             with UploaderSessionLocal() as uploader_db:
                 scanned_doc = uploader_db.scalar(
@@ -401,6 +415,7 @@ def submit_admin_review_decision(
                 )
                 if scanned_doc:
                     scanned_doc.status = "Rejected"
+                    scanned_doc.assigned_examiner_id = None
                     uploader_db.commit()
         except Exception as up_err:
             logger.warning(f"Could not update uploader document status: {up_err}")
@@ -415,16 +430,21 @@ def submit_admin_review_decision(
     rejection.status = new_status
     script.status = new_status
 
-    # Save admin review history
-    review_action = AdminReviewAction(
-        rejection_id=rejection.id,
-        reviewed_by_admin_id=current_admin.id,
-        decision=payload.decision,
-        admin_remarks=payload.remarks,
-        system_message=system_message,
-    )
-
-    db.add(review_action)
+    # Save or update admin review history
+    if existing_review is not None:
+        existing_review.reviewed_by_admin_id = current_admin.id
+        existing_review.decision = payload.decision
+        existing_review.admin_remarks = payload.remarks
+        existing_review.system_message = system_message
+    else:
+        review_action = AdminReviewAction(
+            rejection_id=rejection.id,
+            reviewed_by_admin_id=current_admin.id,
+            decision=payload.decision,
+            admin_remarks=payload.remarks,
+            system_message=system_message,
+        )
+        db.add(review_action)
     db.commit()
 
     # Log the action

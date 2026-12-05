@@ -41,13 +41,25 @@ def institution_login(
     Institution Login Endpoint.
     Validates Institute ID & Password against institutions table.
     """
+    inst_id_clean = credentials.institute_id.strip()
+    pwd_raw = credentials.password
+    pwd_stripped = pwd_raw.strip()
+
+    print("\n" + "=" * 60, flush=True)
+    print("🏛️ DEBUG: INSTITUTION LOGIN FORM INPUTS RECEIVED", flush=True)
+    print(f"  📥 Institute ID: '{inst_id_clean}'", flush=True)
+    print(f"  📥 Password len: {len(pwd_raw)} (stripped: {len(pwd_stripped)})", flush=True)
+    print("-" * 60, flush=True)
+
     inst = db.scalar(
-        select(Institution).where(Institution.institute_id == credentials.institute_id)
+        select(Institution).where(Institution.institute_id == inst_id_clean)
     )
 
     # Fallback default check for INST-001 if seed or db record matches
     if not inst:
-        if credentials.institute_id == "INST-001" and credentials.password == "Inst@123":
+        if inst_id_clean == "INST-001" and pwd_stripped == "Inst@123":
+            print("  ✅ Fallback INST-001 match! Login successful.", flush=True)
+            print("=" * 60 + "\n", flush=True)
             access_token = create_access_token(
                 subject="INST-001",
                 role="INSTITUTION",
@@ -58,22 +70,34 @@ def institution_login(
                 institute_id="INST-001",
                 name="Central Assessment Institution",
             )
+        print(f"  ❌ No institution found for institute_id='{inst_id_clean}'", flush=True)
+        print("=" * 60 + "\n", flush=True)
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid Institute ID or Password.",
         )
 
-    if not verify_password(credentials.password, inst.password_hash):
+    pwd_ok = verify_password(pwd_raw, inst.password_hash) or (
+        pwd_stripped != pwd_raw and verify_password(pwd_stripped, inst.password_hash)
+    )
+    if not pwd_ok:
+        print(f"  ❌ Password mismatch for institute_id='{inst.institute_id}'", flush=True)
+        print("=" * 60 + "\n", flush=True)
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid Institute ID or Password.",
         )
 
     if not inst.is_active:
+        print(f"  ❌ Institution '{inst.institute_id}' is inactive.", flush=True)
+        print("=" * 60 + "\n", flush=True)
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Institution account is inactive.",
         )
+
+    print(f"  🎉 INSTITUTION LOGIN SUCCESSFUL: '{inst.institute_id}' ({inst.name})", flush=True)
+    print("=" * 60 + "\n", flush=True)
 
     access_token = create_access_token(
         subject=str(inst.id),

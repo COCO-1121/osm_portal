@@ -21,7 +21,10 @@ function AdminDashboard() {
   useEffect(() => {
     const fetchDashboardData = async () => {
       try {
-        const token = localStorage.getItem("access_token");
+        const token =
+          localStorage.getItem("adminToken") ||
+          localStorage.getItem("admin_token") ||
+          localStorage.getItem("access_token");
 
         if (!token) {
           throw new Error(
@@ -72,6 +75,7 @@ function AdminDashboard() {
 
         setScripts(scriptsData);
         setStats(statsData);
+        setError("");
       } catch (err) {
         console.error(
           "Dashboard data fetch error:",
@@ -88,6 +92,13 @@ function AdminDashboard() {
     };
 
     fetchDashboardData();
+    const handleFocus = () => fetchDashboardData();
+    window.addEventListener("focus", handleFocus);
+    const interval = setInterval(fetchDashboardData, 10000);
+    return () => {
+      window.removeEventListener("focus", handleFocus);
+      clearInterval(interval);
+    };
   }, []);
 
   return (

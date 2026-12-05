@@ -37,12 +37,24 @@ def super_admin_login(
     OSM Super Admin Login Endpoint.
     Validates Super Admin User ID and Password.
     """
+    user_id_clean = (credentials.user_id or "").strip()
+    pwd_raw = credentials.password or ""
+    pwd_stripped = pwd_raw.strip()
+
+    print("\n" + "=" * 60, flush=True)
+    print("🛡️ DEBUG: SUPER ADMIN LOGIN FORM INPUTS RECEIVED", flush=True)
+    print(f"  📥 User ID: '{user_id_clean}'", flush=True)
+    print(f"  📥 Password len: {len(pwd_raw)} (stripped: {len(pwd_stripped)})", flush=True)
+    print("-" * 60, flush=True)
+
     user = db.scalar(
-        select(User).where(User.user_id == credentials.user_id)
+        select(User).where(func.upper(func.trim(User.user_id)) == user_id_clean.upper())
     )
 
     # Check fallback default SUPERADMIN credentials if db record not found or password matches
-    if credentials.user_id == "SUPERADMIN" and credentials.password == "SuperAdmin@123":
+    if user_id_clean.upper() == "SUPERADMIN" and pwd_stripped == "SuperAdmin@123":
+        print("  ✅ Default SUPERADMIN credentials matched! Login successful.", flush=True)
+        print("=" * 60 + "\n", flush=True)
         access_token = create_access_token(
             subject="SUPERADMIN",
             role="SUPER_ADMIN",
@@ -56,22 +68,34 @@ def super_admin_login(
         )
 
     if not user:
+        print(f"  ❌ No user found with user_id = '{user_id_clean}'", flush=True)
+        print("=" * 60 + "\n", flush=True)
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid Super Admin credentials.",
         )
 
     if user.role and user.role.name != "SUPER_ADMIN":
+        print(f"  ❌ Role mismatch: '{user.role.name}' != 'SUPER_ADMIN'", flush=True)
+        print("=" * 60 + "\n", flush=True)
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Super Admin privilege required.",
         )
 
-    if not verify_password(credentials.password, user.password_hash):
+    password_valid = verify_password(pwd_raw, user.password_hash) or (
+        pwd_stripped != pwd_raw and verify_password(pwd_stripped, user.password_hash)
+    )
+    if not password_valid:
+        print("  ❌ Password verification failed.", flush=True)
+        print("=" * 60 + "\n", flush=True)
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid Super Admin credentials.",
         )
+
+    print(f"  ✅ DB Super Admin '{user.user_id}' verified! Login successful.", flush=True)
+    print("=" * 60 + "\n", flush=True)
 
     access_token = create_access_token(
         subject=str(user.id),

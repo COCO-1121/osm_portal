@@ -203,13 +203,16 @@ function EvaluationPage() {
     // Patch backend document status if available
     try {
       const targetDocId = scriptInfo?.docId || (!isNaN(subjectId) ? subjectId : null);
+      const targetBarcode = loadedBarcode || scriptInfo?.barcode || subjectId;
       const newStatus = type === 'completed' ? 'Completed' : (type === 'rejected' ? 'Rejected' : 'UFM');
+      const queryParams = `status=${encodeURIComponent(newStatus)}` +
+        (type === 'completed' && marks !== undefined && maxMarks !== undefined
+          ? `&marks=${marks}&max_marks=${maxMarks}`
+          : '');
       if (targetDocId) {
-        let url = `/scanned-documents/${targetDocId}/status?status=${newStatus}`;
-        if (type === 'completed' && marks !== undefined && maxMarks !== undefined) {
-          url += `&marks=${marks}&max_marks=${maxMarks}`;
-        }
-        await apiClient.patch(url).catch(() => {});
+        await apiClient.patch(`/scanned-documents/${targetDocId}/status?${queryParams}`).catch(() => {});
+      } else if (targetBarcode) {
+        await apiClient.patch(`/scanned-documents/by-barcode/${encodeURIComponent(targetBarcode)}/status?${queryParams}`).catch(() => {});
       }
     } catch (e) {
       console.warn("Could not patch document status to backend:", e);

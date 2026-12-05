@@ -1,6 +1,8 @@
 import React, { useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { FaCrown, FaKey, FaUser, FaArrowLeft, FaEye, FaEyeSlash } from "react-icons/fa";
+import { FaUserCog, FaKey, FaUser, FaEye, FaEyeSlash, FaInfoCircle } from "react-icons/fa";
+import Navbar from "../components/Navbar";
+import Footer from "../components/Footer";
 import "./SuperAdminDashboard.css";
 
 function SuperAdminLoginPage() {
@@ -11,13 +13,20 @@ function SuperAdminLoginPage() {
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
 
+  const handleClear = () => {
+    setUserId("");
+    setPassword("");
+    setError("");
+  };
+
   const handleLogin = async (e) => {
     e.preventDefault();
     setError("");
     setLoading(true);
 
     try {
-      const response = await fetch("http://localhost:8000/api/v1/super-admin/login", {
+      const baseUrl = import.meta.env.VITE_API_URL || "http://127.0.0.1:8000";
+      const response = await fetch(`${baseUrl}/api/v1/super-admin/login`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -47,68 +56,109 @@ function SuperAdminLoginPage() {
   };
 
   return (
-    <div className="super-login-wrapper">
-      {/* Top Left Back Button */}
-      <button className="super-back-btn" onClick={() => navigate("/")} title="Back to Portal Selection">
-        <FaArrowLeft />
-      </button>
+    <div className="min-h-screen flex flex-col bg-white admin-login-page">
+      <Navbar onBack={() => navigate("/")} />
 
-      <div className="super-login-card">
-        <div className="super-header">
-          <div className="super-icon-badge">
-            <FaCrown />
-          </div>
-          <h2>OSM Super Admin</h2>
-          <p className="super-subtitle">
-            Central Management Portal for Registering & Controlling Institutions
-          </p>
-        </div>
-
-        {error && <div className="super-error-banner">{error}</div>}
-
-        <form onSubmit={handleLogin} className="super-form">
-          <div className="super-input-group">
-            <label>Super Admin User ID</label>
-            <div className="input-with-icon">
-              <FaUser className="field-icon" />
-              <input
-                type="text"
-                placeholder="e.g. SUPERADMIN"
-                value={userId}
-                onChange={(e) => setUserId(e.target.value)}
-                required
-              />
+      <main className="flex-1 bg-gray-50 flex items-center justify-center py-6 px-4 admin-login-main">
+        <div className="w-[480px] max-w-full bg-white rounded-xl border border-gray-200 shadow-xl p-6 my-auto">
+          <div className="flex items-center gap-3 mb-2">
+            <div className="w-10 h-10 rounded-lg bg-blue-50 border border-blue-100 text-blue-700 flex items-center justify-center text-lg shrink-0">
+              <FaUserCog />
+            </div>
+            <div>
+              <h2 className="text-2xl font-bold text-gray-800 leading-tight">
+                OSM Super Admin
+              </h2>
+              <p className="text-xs text-gray-500 mt-0.5">
+                Central Management Portal for Registering & Controlling Institutions
+              </p>
             </div>
           </div>
 
-          <div className="super-input-group">
-            <label>Password</label>
-            <div className="input-with-icon">
-              <FaKey className="field-icon" />
-              <input
-                type={showPassword ? "text" : "password"}
-                placeholder="Enter password"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                autoComplete="new-password"
-                required
-              />
+          <form onSubmit={handleLogin} className="mt-4">
+            <div className="mb-3">
+              <label className="text-xs text-gray-500">Super Admin User ID</label>
+              <div className="mt-1 flex items-center border border-gray-300 rounded-lg px-3 py-2 focus-within:border-blue-600 focus-within:ring-2 focus-within:ring-blue-100 bg-white">
+                <FaUser className="text-gray-400 mr-2 text-xs shrink-0" />
+                <input
+                  type="text"
+                  placeholder="e.g. SUPERADMIN"
+                  value={userId}
+                  onChange={(e) => {
+                    setUserId(e.target.value);
+                    if (error) setError("");
+                  }}
+                  className="w-full outline-none text-sm bg-transparent text-gray-800"
+                  disabled={loading}
+                  required
+                />
+              </div>
+            </div>
+
+            <div className="mb-3">
+              <label className="text-xs text-gray-500">Password</label>
+              <div className="mt-1 flex items-center border border-gray-300 rounded-lg px-3 py-2 focus-within:border-blue-600 focus-within:ring-2 focus-within:ring-blue-100 bg-white">
+                <FaKey className="text-gray-400 mr-2 text-xs shrink-0" />
+                <input
+                  type={showPassword ? "text" : "password"}
+                  placeholder="••••••••"
+                  value={password}
+                  onChange={(e) => {
+                    setPassword(e.target.value);
+                    if (error) setError("");
+                  }}
+                  className="w-full outline-none text-sm bg-transparent text-gray-800"
+                  autoComplete="new-password"
+                  disabled={loading}
+                  required
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword(!showPassword)}
+                  className="text-gray-400 hover:text-gray-600 focus:outline-none cursor-pointer ml-2"
+                  title={showPassword ? "Hide Password" : "Show Password"}
+                >
+                  {showPassword ? <FaEyeSlash /> : <FaEye />}
+                </button>
+              </div>
+            </div>
+
+            {error && (
+              <div className="mb-3 rounded-lg border border-red-200 bg-red-50 px-3 py-1.5">
+                <p className="text-xs text-red-600">{error}</p>
+              </div>
+            )}
+
+            <div className="flex gap-3 mt-4">
+              <button
+                type="submit"
+                disabled={loading}
+                className="flex-1 bg-blue-700 hover:bg-blue-800 disabled:bg-blue-400 disabled:cursor-not-allowed text-white font-semibold py-2 rounded-lg transition text-sm cursor-pointer"
+              >
+                {loading ? "Authenticating..." : "Login"}
+              </button>
+
               <button
                 type="button"
-                className="toggle-password-btn"
-                onClick={() => setShowPassword(!showPassword)}
-                title={showPassword ? "Hide Password" : "Show Password"}
+                onClick={handleClear}
+                disabled={loading}
+                className="w-24 border border-gray-300 rounded-lg hover:bg-gray-100 disabled:opacity-50 disabled:cursor-not-allowed transition font-medium text-gray-700 text-sm cursor-pointer bg-white"
               >
-                {showPassword ? <FaEyeSlash /> : <FaEye />}
+                Clear
               </button>
             </div>
-          </div>
+          </form>
 
-          <button type="submit" className="super-primary-btn" disabled={loading}>
-            {loading ? "Authenticating..." : "Sign In to Super Admin Dashboard"}
-          </button>
-        </form>
-      </div>
+          <div className="mt-4 bg-gray-100 rounded-lg p-2.5 flex gap-2 items-center">
+            <FaInfoCircle className="text-blue-600 shrink-0 text-xs" />
+            <p className="text-[11px] text-gray-600">
+              Only authorized Super Administrators can access this portal.
+            </p>
+          </div>
+        </div>
+      </main>
+
+      <Footer />
     </div>
   );
 }

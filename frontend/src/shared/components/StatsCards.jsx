@@ -21,6 +21,13 @@ export default function StatsCards() {
     };
 
     fetchStats();
+    const handleFocus = () => fetchStats();
+    window.addEventListener("focus", handleFocus);
+    const interval = setInterval(fetchStats, 10000);
+    return () => {
+      window.removeEventListener("focus", handleFocus);
+      clearInterval(interval);
+    };
   }, []);
 
   return (

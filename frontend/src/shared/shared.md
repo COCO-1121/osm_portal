@@ -295,3 +295,32 @@ This document tracks all changes made to primary entry-point files and secondary
 
 
 
+
+### [2026-12-03] Examiner Portal Live Sync & Newly Uploaded Copies Ordering Fix
+- **Target Files**: `backend/app/api/ADMIN_API/v1/examiner/dashboard.py`, `frontend/src/examiner/pages/EvaluatorScriptReport.jsx`, `frontend/src/shared/components/SubjectAssignmentCard.jsx`, `frontend/src/shared/components/SubjectsTable.jsx`, `frontend/src/shared/components/StatsCards.jsx`
+- **Reason**: Newly uploaded answer scripts from the Uploader Portal appeared at the bottom of Examiner lists behind older entries, skipped mixed-case `Assigned` statuses, and did not auto-refresh when switching between Uploader and Examiner browser tabs.
+- **Changes Applied**:
+  - `backend/app/api/ADMIN_API/v1/examiner/dashboard.py`: Ordered `/dashboard` and `/assigned-copies` queries by `ScannedDocument.id.desc()` so newest uploads appear first (`first_barcode` and top table row), and switched `/assigned-copies` status filtering to case-insensitive `func.upper(func.trim(ScannedDocument.status)).in_(["ASSIGNED", "UPLOADED", "PENDING"])`.
+  - `SubjectAssignmentCard.jsx`, `SubjectsTable.jsx`, `StatsCards.jsx`, and `EvaluatorScriptReport.jsx`: Added window `focus` listeners and 10-second polling intervals to automatically display newly uploaded copies without manual page reload.
+
+### [2026-12-03] Admin-Uploader & Admin-Examiner Bidirectional Connectivity Fix
+- **Target Files**: `backend/app/api/ADMIN_API/v1/admin/rejections.py`, `backend/app/api/ADMIN_API/v1/examiner/rejections.py`, `backend/app/api/ADMIN_API/v1/uploader/rejected_queue.py`, `backend/app/api/ADMIN_API/v1/uploader/scanned_documents.py`, `frontend/src/uploader/pages/RejectedQueue.jsx`, `frontend/src/examiner/pages/EvaluationPage.jsx`, `frontend/src/shared/components/ExaminerRejectedTable.jsx`
+- **Reason**: Fix out-of-sync statuses, re-upload barcode collisions, stale UI lists, and cross-tab Admin token collisions across the Admin <-> Uploader and Admin <-> Examiner rejection/evaluation workflows.
+- **Changes Applied**:
+  - `examiner/rejections.py`: Set `ScannedDocument.status = "PENDING_ADMIN_REVIEW"` when an Examiner rejects a script so it clears from active evaluation without prematurely appearing in Uploader's Rejected Queue.
+  - `admin/rejections.py`: Synced `ScannedDocument.status = "ASSIGNED"` on `RETURN_TO_EXAMINER`, `status = "Rejected"` on `RETURN_TO_UPLOADER`, and permitted re-review when `ScriptRejection.status == "PENDING_ADMIN_REVIEW"`.
+  - `uploader/rejected_queue.py`: Reconciled `RETURNED_TO_EXAMINER` scripts back to `"ASSIGNED"` if stale in `osm_uploader`, and added `BC2026001.pdf` preview fallback for seeded rejected scripts.
+  - `uploader/scanned_documents.py`: Updated `/reupload` to replace the existing `ScannedDocument` record in place (avoiding `UniqueViolation` on `barcode`), call `distribute_unassigned_copies()`, and update `AnswerScript` / `ScriptRejection` in `osm_admin`; added `PATCH /scanned-documents/by-barcode/{barcode}/status` and `_sync_completed_to_admin_db` to mark returned scripts `COMPLETED` / `RESOLVED` once evaluated.
+  - `uploader/pages/RejectedQueue.jsx`: Removed invalid `/api/v1/rejected-queue` double-prefix call and added window `focus` + 10s polling auto-refresh.
+  - `EvaluationPage.jsx` & `ExaminerRejectedTable.jsx`: Patched completion by barcode when `docId` is absent and cleared empty returned-scripts results cleanly instead of reading stale `localStorage`.
+
+### [2026-12-03] Uploader Sidebar Route, History Sync & Examiner Returned Script Visibility Fix
+- **Target Files**: `backend/app/api/ADMIN_API/v1/uploader/rejected_queue.py`, `backend/app/api/ADMIN_API/v1/uploader/scanned_documents.py`, `backend/app/api/ADMIN_API/v1/examiner/dashboard.py`, `frontend/src/uploader/pages/UploadedCopies.jsx`, `frontend/src/uploader/pages/PreviewPage.jsx`, `frontend/src/uploader/pages/RejectedQueue.jsx`, `frontend/src/examiner/pages/RejectedQueue.jsx`
+- **Reason**: Uploader History/Preview sidebar links pointed to `/rejected-queue` (Examiner's queue) instead of `/uploader/rejected-queue`; Uploader History did not reconcile or auto-refresh Admin return/UFM/completion statuses; and Admin-returned scripts (`RETURNED_TO_EXAMINER`) not backed by `ScannedDocument` were omitted from `/examiner/dashboard/assigned-copies` and lacked real PDF preview/polling in `examiner/pages/RejectedQueue.jsx`.
+- **Changes Applied**:
+  - `UploadedCopies.jsx` & `PreviewPage.jsx`: Fixed the sidebar "Rejected Queue" link to `/uploader/rejected-queue`; added silent window `focus` + 10s polling and dynamic `uploader_id` display in `UploadedCopies.jsx`.
+  - `uploader/pages/RejectedQueue.jsx`: Made background polling silent so the table does not flash loading state every 10s.
+  - `uploader/rejected_queue.py`: Ordered Admin-returned rejections by `reviewed_at desc` / `rejected_at desc` so the newest Admin rejection appears first.
+  - `uploader/scanned_documents.py`: Reconciled `AnswerScript` statuses (`RETURNED_TO_UPLOADER`, `UFM_CONFIRMED`, `RETURNED_TO_EXAMINER`, `COMPLETED`) into `ScannedDocument` on `GET /scanned-documents/`, and allowed `PATCH /by-barcode/{barcode}/status` to sync Admin-seeded scripts cleanly.
+  - `examiner/dashboard.py`: Surfaced `RETURNED_TO_EXAMINER` scripts in `/examiner/dashboard/assigned-copies` with `"Returned to Examiner"` status (including Admin-only seeded scripts).
+  - `examiner/pages/RejectedQueue.jsx`: Added window `focus` + 10s polling, real PDF blob preview, Admin remarks display, and "Resume Evaluation" action navigating to `/examiner/evaluation/:barcode`.

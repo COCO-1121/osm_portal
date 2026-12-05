@@ -1,7 +1,10 @@
 import { Navigate, Outlet } from "react-router-dom";
 
 function AdminProtectedRoute() {
-  const token = localStorage.getItem("access_token");
+  const token =
+    localStorage.getItem("adminToken") ||
+    localStorage.getItem("admin_token") ||
+    localStorage.getItem("access_token");
   const storedUser = localStorage.getItem("admin_user");
 
   if (!token) {

@@ -1,4 +1,5 @@
 from fastapi import APIRouter, Depends, HTTPException
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 from app.dependencies.auth import get_current_examiner, get_db
 from app.models.uploader.scanned_document import ScannedDocument
@@ -17,7 +18,7 @@ def get_dashboard(
     current_examiner = Depends(get_current_examiner),
     db: Session = Depends(get_uploader_db)
 ):
-    all_documents = db.query(ScannedDocument).all()
+    all_documents = db.query(ScannedDocument).order_by(ScannedDocument.id.desc()).all()
 
     completed_docs = [d for d in all_documents if (d.status or "").strip().upper() in ["COMPLETED", "EVALUATED"]]
     rejected_docs = [d for d in all_documents if "REJECT" in (d.status or "").strip().upper()]
@@ -85,28 +86,62 @@ def get_assigned_copies(
     ).first()
     target_id = uploader_examiner.id if uploader_examiner else current_examiner.id
 
+    active_statuses = ["ASSIGNED", "UPLOADED", "PENDING"]
     copies = db.query(ScannedDocument).filter(
         (ScannedDocument.assigned_examiner_id == target_id) | (ScannedDocument.assigned_examiner_id == current_examiner.id),
-        ScannedDocument.status.in_(["ASSIGNED", "Uploaded", "Pending"])
-    ).all()
+        func.upper(func.trim(ScannedDocument.status)).in_(active_statuses)
+    ).order_by(ScannedDocument.id.desc()).all()
 
     # If distribution assigned them generally, fallback to all available active copies
     if not copies:
         copies = db.query(ScannedDocument).filter(
-            ScannedDocument.status.in_(["ASSIGNED", "Uploaded", "Pending"])
-        ).all()
+            func.upper(func.trim(ScannedDocument.status)).in_(active_statuses)
+        ).order_by(ScannedDocument.id.desc()).all()
+
+    # Fetch Admin-returned scripts so Examiner's Subject Assignment & Main Assessment
+    # reflect Admin RETURN_TO_EXAMINER decisions (including Admin-only seeded scripts)
+    returned_scripts_by_barcode = {}
+    try:
+        from app.db.session import AdminSessionLocal
+        from app.models.answer_script import AnswerScript
+        with AdminSessionLocal() as admin_db:
+            returned_rows = admin_db.query(AnswerScript).filter(
+                AnswerScript.status == "RETURNED_TO_EXAMINER"
+            ).all()
+            for r in returned_rows:
+                if r.barcode:
+                    returned_scripts_by_barcode[r.barcode] = r
+    except Exception:
+        pass
 
     formatted_copies = []
+    seen_barcodes = set()
     for c in copies:
+        bcode = c.barcode or f"OSM-{c.id}"
+        seen_barcodes.add(bcode)
+        is_returned = bcode in returned_scripts_by_barcode
         formatted_copies.append({
             "id": c.id,
             "docId": c.id,
-            "barcode": c.barcode or f"OSM-{c.id}",
+            "barcode": bcode,
             "original_filename": c.original_filename,
             "subject": getattr(c, "original_filename", "PHYSICS (048)"),
-            "status": c.status,
+            "status": "Returned to Examiner" if is_returned else c.status,
             "upload_time": c.upload_time.isoformat() if c.upload_time else None
         })
+
+    # Include any Admin-returned AnswerScripts not present in Uploader ScannedDocument
+    for bcode, script in returned_scripts_by_barcode.items():
+        if bcode not in seen_barcodes:
+            formatted_copies.insert(0, {
+                "id": str(script.id),
+                "docId": None,
+                "barcode": bcode,
+                "original_filename": script.subject or f"{bcode}.pdf",
+                "subject": script.subject or "Theory Examination",
+                "status": "Returned to Examiner",
+                "upload_time": None,
+            })
 
     return {
         "copies": formatted_copies,

@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import {
-  FaCrown,
+  FaUserCog,
   FaPlus,
   FaList,
   FaSignOutAlt,
@@ -291,7 +291,7 @@ function SuperAdminDashboardPage() {
       <header className="super-nav">
         <div className="super-nav-brand">
           <div className="super-nav-logo">
-            <FaCrown />
+            <FaUserCog />
           </div>
           <div>
             <h1>{superAdminName}</h1>

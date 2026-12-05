@@ -119,7 +119,10 @@ function ReviewActions({ rejectionId, script }) {
       setSubmitting(true);
       setError("");
 
-      const token = localStorage.getItem("access_token");
+      const token =
+        localStorage.getItem("adminToken") ||
+        localStorage.getItem("admin_token") ||
+        localStorage.getItem("access_token");
 
       if (!token) {
         throw new Error(

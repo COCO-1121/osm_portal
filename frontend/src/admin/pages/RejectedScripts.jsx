@@ -12,7 +12,10 @@ function RejectedScripts() {
   useEffect(() => {
     const fetchRejectedScripts = async () => {
       try {
-        const token = localStorage.getItem("access_token");
+        const token =
+          localStorage.getItem("adminToken") ||
+          localStorage.getItem("admin_token") ||
+          localStorage.getItem("access_token");
 
         if (!token) {
           throw new Error("Admin authentication token not found.");
@@ -39,6 +42,7 @@ function RejectedScripts() {
 
         const data = await response.json();
         setScripts(data);
+        setError("");
       } catch (err) {
         console.error("Rejected scripts fetch error:", err);
         setError(err.message);
@@ -48,6 +52,13 @@ function RejectedScripts() {
     };
 
     fetchRejectedScripts();
+    const handleFocus = () => fetchRejectedScripts();
+    window.addEventListener("focus", handleFocus);
+    const interval = setInterval(fetchRejectedScripts, 10000);
+    return () => {
+      window.removeEventListener("focus", handleFocus);
+      clearInterval(interval);
+    };
   }, []);
 
   return (

@@ -32,7 +32,7 @@ def get_rejected_documents(
     returned_barcodes = []
     try:
         with AdminSessionLocal() as admin_db:
-            # Query all rejections returned to uploader or answer scripts marked returned
+            # Query all rejections returned to uploader or answer scripts marked returned, newest review first
             admin_rejections = (
                 admin_db.query(ScriptRejection, AnswerScript, AdminReviewAction)
                 .join(AnswerScript, ScriptRejection.answer_script_id == AnswerScript.id)
@@ -40,6 +40,10 @@ def get_rejected_documents(
                 .filter(
                     (ScriptRejection.status == "RETURNED_TO_UPLOADER") |
                     (AnswerScript.status == "RETURNED_TO_UPLOADER")
+                )
+                .order_by(
+                    AdminReviewAction.reviewed_at.desc().nullslast(),
+                    ScriptRejection.rejected_at.desc(),
                 )
                 .all()
             )
@@ -52,6 +56,7 @@ def get_rejected_documents(
                         "admin_remarks": review.admin_remarks if review else None,
                         "subject": script.subject or "Theory Examination",
                         "file_path": script.file_path,
+                        "reviewed_at": review.reviewed_at.isoformat() if (review and review.reviewed_at) else (rej.rejected_at.isoformat() if rej.rejected_at else None),
                     }
 
             # Also ensure ScannedDocument in Uploader DB reflects status
@@ -63,6 +68,23 @@ def get_rejected_documents(
                 for s_doc in stale_docs:
                     s_doc.status = "Rejected"
                 if stale_docs:
+                    db.commit()
+
+            # Ensure scripts returned to examiner by Admin are not left stuck as Rejected in Uploader DB
+            examiner_returned_barcodes = [
+                s.barcode for s in admin_db.query(AnswerScript)
+                .filter(AnswerScript.status == "RETURNED_TO_EXAMINER")
+                .all()
+                if s.barcode and s.barcode not in returned_barcodes
+            ]
+            if examiner_returned_barcodes:
+                reverted_docs = db.query(ScannedDocument).filter(
+                    ScannedDocument.barcode.in_(examiner_returned_barcodes),
+                    ScannedDocument.status.in_(["Rejected", "RETURNED_TO_UPLOADER"])
+                ).all()
+                for r_doc in reverted_docs:
+                    r_doc.status = "ASSIGNED"
+                if reverted_docs:
                     db.commit()
 
     except Exception as err:
@@ -184,10 +206,12 @@ def preview_rejected_document(
     except Exception as e:
         logger.warning(f"Error checking admin DB script: {e}")
 
-    # 3. Fallback to storage uploads folder
+    # 3. Fallback to storage uploads folder (including sample booklet for seeded test scripts)
     for fallback_path in [
         Path("app/storage/uploads") / f"{barcode}.pdf",
         Path("backend/app/storage/uploads") / f"{barcode}.pdf",
+        Path("app/storage/uploads/BC2026001.pdf"),
+        Path("backend/app/storage/uploads/BC2026001.pdf"),
     ]:
         if fallback_path.exists() and fallback_path.is_file():
             with open(fallback_path, "rb") as f:

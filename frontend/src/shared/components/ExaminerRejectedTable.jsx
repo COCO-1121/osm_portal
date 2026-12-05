@@ -13,10 +13,10 @@ export default function ExaminerRejectedTable() {
     if (!isSilent) setRefreshing(true);
     try {
       const response = await apiClient.get("/examiner/rejected-scripts");
-      if (response.data && Array.isArray(response.data.scripts) && response.data.scripts.length > 0) {
+      if (response.data && Array.isArray(response.data.scripts)) {
         setRejectedScripts(response.data.scripts);
         return;
-      } else if (Array.isArray(response.data) && response.data.length > 0) {
+      } else if (Array.isArray(response.data)) {
         setRejectedScripts(response.data);
         return;
       }

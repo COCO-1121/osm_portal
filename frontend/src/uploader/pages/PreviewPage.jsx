@@ -95,7 +95,7 @@ function PreviewPage() {
             <a onClick={() => navigate("/uploader/dashboard")} style={navLinkStyle(false)}>
               <FaHome /> <span>Home</span>
             </a>
-            <a onClick={() => navigate("/rejected-queue")} style={navLinkStyle(false)}>
+            <a onClick={() => navigate("/uploader/rejected-queue")} style={navLinkStyle(false)}>
               <FaExclamationCircle /> <span>Rejected Queue</span>
             </a>
             <a onClick={() => navigate("/uploader/uploaded-copies")} style={navLinkStyle(false)}>

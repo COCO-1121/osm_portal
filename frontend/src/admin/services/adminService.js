@@ -1,7 +1,12 @@
 const API_URL = import.meta.env.VITE_API_URL || "http://127.0.0.1:8000";
 
+const getAdminToken = () =>
+  localStorage.getItem("adminToken") ||
+  localStorage.getItem("admin_token") ||
+  localStorage.getItem("access_token");
+
 export async function getAdminProfile() {
-  const token = localStorage.getItem("access_token");
+  const token = getAdminToken();
 
   if (!token) {
     throw new Error("Authentication token not found.");
@@ -26,7 +31,7 @@ export async function getAdminProfile() {
 }
 
 export async function updateAdminProfile(profileData) {
-  const token = localStorage.getItem("access_token");
+  const token = getAdminToken();
 
   if (!token) {
     throw new Error("Authentication token not found.");
@@ -54,7 +59,7 @@ export async function updateAdminProfile(profileData) {
 }
 
 export async function changeAdminPassword(oldPassword, newPassword) {
-  const token = localStorage.getItem("access_token");
+  const token = getAdminToken();
 
   if (!token) {
     throw new Error("Authentication token not found.");
@@ -85,7 +90,7 @@ export async function changeAdminPassword(oldPassword, newPassword) {
 }
 
 export async function getLoginHistory(page = 1, size = 10, startDate = "", endDate = "") {
-  const token = localStorage.getItem("access_token");
+  const token = getAdminToken();
 
   if (!token) {
     throw new Error("Authentication token not found.");

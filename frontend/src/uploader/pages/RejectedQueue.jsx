@@ -14,22 +14,15 @@ function RejectedQueue() {
   const [isUploading, setIsUploading] = useState(false);
   const reuploadInputRef = useRef(null);
 
-  const fetchRejectedQueue = async () => {
+  const fetchRejectedQueue = async (isSilent = false) => {
     try {
-      setLoading(true);
+      if (!isSilent) setLoading(true);
       const res = await apiClient.get("/rejected-queue");
-      if (Array.isArray(res.data) && res.data.length > 0) {
+      if (Array.isArray(res.data)) {
         setRejectedData(res.data);
         return;
       }
-      
-      // Secondary attempt with explicit path
-      const res2 = await apiClient.get("/api/v1/rejected-queue");
-      if (Array.isArray(res2.data)) {
-        setRejectedData(res2.data);
-        return;
-      }
-      setRejectedData(Array.isArray(res.data) ? res.data : []);
+      setRejectedData([]);
     } catch (err) {
       console.error("Failed to fetch uploader rejected queue:", err);
       try {
@@ -49,14 +42,21 @@ function RejectedQueue() {
       } catch (fallbackErr) {
         console.error("Fallback fetch also failed:", fallbackErr);
       }
-      setRejectedData([]);
+      if (!isSilent) setRejectedData([]);
     } finally {
-      setLoading(false);
+      if (!isSilent) setLoading(false);
     }
   };
 
   useEffect(() => {
-    fetchRejectedQueue();
+    fetchRejectedQueue(false);
+    const handleFocus = () => fetchRejectedQueue(true);
+    window.addEventListener("focus", handleFocus);
+    const interval = setInterval(() => fetchRejectedQueue(true), 10000);
+    return () => {
+      window.removeEventListener("focus", handleFocus);
+      clearInterval(interval);
+    };
   }, []);
 
   const handleOpenItem = async (item) => {

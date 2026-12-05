@@ -80,11 +80,11 @@ function ExaminerLoginCard() {
 
     try {
       const response = await apiClient.post("/examiner/auth/login", {
-        examiner_id: formData.userId,
-        institute_id: formData.instituteId,
-        password: formData.password,
-        contact: formData.contact,
-        dob: formData.dob,
+        examiner_id: formData.userId.trim(),
+        institute_id: formData.instituteId.trim(),
+        password: formData.password.trim(),
+        contact: formData.contact.trim(),
+        dob: formData.dob.trim(),
       });
       const { access_token } = response.data;
       localStorage.setItem('examinerToken', access_token);

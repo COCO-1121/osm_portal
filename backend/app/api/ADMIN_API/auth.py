@@ -29,74 +29,82 @@ def admin_login(
     credentials: AdminLoginRequest,
     db: Session = Depends(get_db),
 ):
-    print("\n" + "=" * 60)
-    print("🔑 DEBUG: ADMIN LOGIN FORM INPUTS RECEIVED FROM TEXTBOXES")
-    print(f"  📥 Admin User ID:   '{credentials.user_id}'")
-    print(f"  📥 Institute ID:    '{credentials.institute_id}'")
-    print(f"  📥 Phone Number:    '{credentials.phone}'")
-    print(f"  📥 Password:        '{credentials.password}'")
-    print("-" * 60)
-    print("🔍 CHECKING AGAINST DATABASE RECORDS (osm_admin)...")
+    user_id_clean = credentials.user_id.strip()
+    institute_id_clean = credentials.institute_id.strip()
+    phone_clean = credentials.phone.strip()
+    pwd_raw = credentials.password
+    pwd_stripped = pwd_raw.strip()
+
+    print("\n" + "=" * 60, flush=True)
+    print("🔑 DEBUG: ADMIN LOGIN FORM INPUTS RECEIVED FROM TEXTBOXES", flush=True)
+    print(f"  📥 Admin User ID:   '{user_id_clean}'", flush=True)
+    print(f"  📥 Institute ID:    '{institute_id_clean}'", flush=True)
+    print(f"  📥 Phone Number:    '{phone_clean}'", flush=True)
+    print(f"  📥 Password len:    {len(pwd_raw)}", flush=True)
+    print("-" * 60, flush=True)
+    print("🔍 CHECKING AGAINST DATABASE RECORDS (osm_admin)...", flush=True)
 
     # Step 1: Find admin by User ID
     user = db.scalar(
         select(User)
         .options(joinedload(User.role))
-        .where(User.user_id == credentials.user_id)
+        .where(User.user_id == user_id_clean)
     )
 
     if not user:
-        print(f"  ❌ Step 1 (User ID): No user found with user_id = '{credentials.user_id}'")
-        print("⛔ LOGIN RESULT: FAILED (User ID not found in database)")
-        print("=" * 60 + "\n")
+        print(f"  ❌ Step 1 (User ID): No user found with user_id = '{user_id_clean}'", flush=True)
+        print("⛔ LOGIN RESULT: FAILED (User ID not found in database)", flush=True)
+        print("=" * 60 + "\n", flush=True)
         raise HTTPException(
             status_code=401,
             detail="Invalid Admin User ID."
         )
 
-    print(f"  ✅ Step 1 (User ID): Found user '{user.user_id}' ({user.name})")
+    print(f"  ✅ Step 1 (User ID): Found user '{user.user_id}' ({user.name})", flush=True)
 
     # Step 2: Check Role
     role_name = user.role.name if user.role else ""
     if role_name == "ADMIN":
-        print(f"  ✅ Step 2 (Role): Match! User role is '{role_name}'")
+        print(f"  ✅ Step 2 (Role): Match! User role is '{role_name}'", flush=True)
     else:
-        print(f"  ❌ Step 2 (Role): MISMATCH! User role is '{role_name}', expected 'ADMIN'")
+        print(f"  ❌ Step 2 (Role): MISMATCH! User role is '{role_name}', expected 'ADMIN'", flush=True)
 
     # Step 3: Check Institute ID
-    if user.institute_id == credentials.institute_id:
-        print(f"  ✅ Step 3 (Institute ID): Match! Input '{credentials.institute_id}' == DB '{user.institute_id}'")
+    if user.institute_id == institute_id_clean:
+        print(f"  ✅ Step 3 (Institute ID): Match! Input '{institute_id_clean}' == DB '{user.institute_id}'", flush=True)
     else:
-        print(f"  ❌ Step 3 (Institute ID): MISMATCH! Input '{credentials.institute_id}' != DB '{user.institute_id}'")
+        print(f"  ❌ Step 3 (Institute ID): MISMATCH! Input '{institute_id_clean}' != DB '{user.institute_id}'", flush=True)
 
     # Step 4: Check Phone Number
-    if user.phone == credentials.phone:
-        print(f"  ✅ Step 4 (Phone Number): Match! Input '{credentials.phone}' == DB '{user.phone}'")
+    if user.phone == phone_clean:
+        print(f"  ✅ Step 4 (Phone Number): Match! Input '{phone_clean}' == DB '{user.phone}'", flush=True)
     else:
-        print(f"  ❌ Step 4 (Phone Number): MISMATCH! Input '{credentials.phone}' != DB '{user.phone}'")
+        print(f"  ❌ Step 4 (Phone Number): MISMATCH! Input '{phone_clean}' != DB '{user.phone}'", flush=True)
 
     # Step 5: Check Password
-    pwd_match = verify_password(credentials.password, user.password_hash)
+    pwd_match = verify_password(pwd_raw, user.password_hash) or (
+        pwd_stripped != pwd_raw and verify_password(pwd_stripped, user.password_hash)
+    )
     if pwd_match:
-        print(f"  ✅ Step 5 (Password): Match! Password verification passed.")
+        print(f"  ✅ Step 5 (Password): Match! Password verification passed.", flush=True)
     else:
-        print(f"  ❌ Step 5 (Password): MISMATCH! Provided password does not match stored hash.")
+        print(f"  ❌ Step 5 (Password): MISMATCH! Provided password does not match stored hash.", flush=True)
 
-    print("-" * 60)
-    if role_name == "ADMIN" and user.institute_id == credentials.institute_id and user.phone == credentials.phone and pwd_match:
-        print("🎉 LOGIN RESULT: SUCCESSFUL ✅")
-        print("=" * 60 + "\n")
+    print("-" * 60, flush=True)
+    if role_name == "ADMIN" and user.institute_id == institute_id_clean and user.phone == phone_clean and pwd_match:
+        print("🎉 LOGIN RESULT: SUCCESSFUL ✅", flush=True)
+        print("=" * 60 + "\n", flush=True)
     else:
-        print("⛔ LOGIN RESULT: FAILED ❌")
-        print("=" * 60 + "\n")
+        print("⛔ LOGIN RESULT: FAILED ❌", flush=True)
+        print("=" * 60 + "\n", flush=True)
 
-    if user.phone != credentials.phone:
+    if user.phone != phone_clean:
         raise HTTPException(
             status_code=401,
             detail="Invalid Phone Number."
         )
 
-    if user.institute_id != credentials.institute_id:
+    if user.institute_id != institute_id_clean:
         raise HTTPException(
             status_code=401,
             detail="Invalid Institute ID."

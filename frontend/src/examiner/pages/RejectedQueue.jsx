@@ -8,29 +8,72 @@ function RejectedQueue() {
   const [search, setSearch] = useState("");
   const [filterReason, setFilterReason] = useState("");
   const [selectedItem, setSelectedItem] = useState(null);
+  const [previewUrl, setPreviewUrl] = useState(null);
   const [rejectedData, setRejectedData] = useState([]);
   const [loading, setLoading] = useState(true);
 
-  useEffect(() => {
-    const fetchRejectedQueue = async () => {
-      try {
-        const response = await apiClient.get("/examiner/rejected-queue");
-        if (response.data && Array.isArray(response.data)) {
-          setRejectedData(response.data);
-        } else {
-          const stored = localStorage.getItem("examiner_rejected_scripts");
-          setRejectedData(stored ? JSON.parse(stored) : []);
-        }
-      } catch (err) {
-        const stored = localStorage.getItem("examiner_rejected_scripts");
-        setRejectedData(stored ? JSON.parse(stored) : []);
-      } finally {
-        setLoading(false);
+  const fetchRejectedQueue = async (isSilent = false) => {
+    try {
+      if (!isSilent) setLoading(true);
+      const response = await apiClient.get("/examiner/rejected-queue");
+      if (response.data && Array.isArray(response.data)) {
+        setRejectedData(response.data);
+        return;
       }
-    };
+    } catch (err) {
+      console.warn("Failed to fetch examiner rejected queue:", err);
+    } finally {
+      if (!isSilent) setLoading(false);
+    }
+    setRejectedData([]);
+  };
 
-    fetchRejectedQueue();
+  useEffect(() => {
+    fetchRejectedQueue(false);
+    const handleFocus = () => fetchRejectedQueue(true);
+    window.addEventListener("focus", handleFocus);
+    const interval = setInterval(() => fetchRejectedQueue(true), 10000);
+    return () => {
+      window.removeEventListener("focus", handleFocus);
+      clearInterval(interval);
+    };
   }, []);
+
+  const handleOpenItem = async (item) => {
+    setSelectedItem(item);
+    setPreviewUrl(null);
+    const baseUrl = import.meta.env.VITE_API_URL || "http://127.0.0.1:8000";
+    const candidates = [
+      item.file_url ? `${baseUrl}${item.file_url}` : null,
+      `${baseUrl}/api/v1/scanned-documents/by-barcode/${encodeURIComponent(item.barcode)}/preview`,
+    ].filter(Boolean);
+
+    const token =
+      localStorage.getItem("examinerToken") ||
+      localStorage.getItem("access_token") ||
+      localStorage.getItem("token");
+
+    for (const url of candidates) {
+      try {
+        const res = await fetch(url, {
+          headers: token ? { Authorization: `Bearer ${token}` } : {},
+        });
+        if (res.ok) {
+          const blob = await res.blob();
+          if (blob && blob.size > 0) {
+            setPreviewUrl(URL.createObjectURL(blob));
+            return;
+          }
+        }
+      } catch (e) {}
+    }
+  };
+
+  const closeModal = () => {
+    if (previewUrl) URL.revokeObjectURL(previewUrl);
+    setPreviewUrl(null);
+    setSelectedItem(null);
+  };
 
   const handleLogout = () => {
     const confirmed = window.confirm("Are you sure you want to logout?");
@@ -157,8 +200,8 @@ function RejectedQueue() {
                     </td>
                     <td className="px-6 py-4">
                       <button
-                        onClick={() => setSelectedItem(item)}
-                        className="flex items-center gap-1 text-blue-600 font-medium hover:underline"
+                        onClick={() => handleOpenItem(item)}
+                        className="flex items-center gap-1 text-blue-600 font-medium hover:underline cursor-pointer"
                       >
                         <FaEye /> Open
                       </button>
@@ -195,7 +238,7 @@ function RejectedQueue() {
                 <p className="text-sm text-gray-500">{selectedItem.subject}</p>
               </div>
               <button
-                onClick={() => setSelectedItem(null)}
+                onClick={closeModal}
                 className="text-gray-400 hover:text-gray-600"
               >
                 <FaTimes size={18} />
@@ -203,25 +246,46 @@ function RejectedQueue() {
             </div>
 
             <div className="flex-1 overflow-y-auto p-6">
-              <div className="bg-gray-100 border border-gray-200 rounded-lg h-96 flex items-center justify-center text-gray-400 text-sm">
-                PDF preview will appear here
-              </div>
+              {previewUrl ? (
+                <iframe
+                  src={previewUrl}
+                  title="Returned script preview"
+                  className="w-full h-96 border border-gray-200 rounded-lg"
+                />
+              ) : (
+                <div className="bg-gray-100 border border-gray-200 rounded-lg h-96 flex items-center justify-center text-gray-400 text-sm">
+                  Loading PDF preview...
+                </div>
+              )}
 
               <p className="mt-4 text-sm text-gray-600">
                 Rejection reason:{" "}
                 <span className="text-red-600 font-medium">{selectedItem.reason}</span>
               </p>
+              {selectedItem.adminRemarks && (
+                <p className="mt-2 text-sm text-gray-600">
+                  Admin remarks:{" "}
+                  <span className="text-gray-800 font-medium">{selectedItem.adminRemarks}</span>
+                </p>
+              )}
             </div>
 
             <div className="flex justify-end gap-3 px-6 py-4 border-t border-gray-200">
               <button
-                onClick={() => setSelectedItem(null)}
-                className="px-4 py-2 rounded-lg border border-gray-300 text-gray-700 text-sm font-medium hover:bg-gray-50"
+                onClick={closeModal}
+                className="px-4 py-2 rounded-lg border border-gray-300 text-gray-700 text-sm font-medium hover:bg-gray-50 cursor-pointer"
               >
                 Cancel
               </button>
-              <button className="flex items-center gap-2 px-4 py-2 rounded-lg bg-blue-600 text-white text-sm font-medium hover:bg-blue-700">
-                <FaUpload /> Re-upload
+              <button
+                onClick={() => {
+                  const targetBarcode = selectedItem.subjectCode || selectedItem.barcode;
+                  closeModal();
+                  navigate(`/examiner/evaluation/${targetBarcode}`);
+                }}
+                className="flex items-center gap-2 px-4 py-2 rounded-lg bg-blue-600 text-white text-sm font-medium hover:bg-blue-700 cursor-pointer"
+              >
+                Resume Evaluation
               </button>
             </div>
 

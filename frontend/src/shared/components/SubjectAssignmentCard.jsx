@@ -63,6 +63,13 @@ function SubjectAssignmentCard() {
       }
     }
     fetchAssignment();
+    const handleFocus = () => fetchAssignment();
+    window.addEventListener("focus", handleFocus);
+    const interval = setInterval(fetchAssignment, 10000);
+    return () => {
+      window.removeEventListener("focus", handleFocus);
+      clearInterval(interval);
+    };
   }, []);
 
 

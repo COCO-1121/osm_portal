@@ -2,7 +2,7 @@ import React from "react";
 import { useNavigate } from "react-router-dom";
 import "./RoleSelection.css";
 
-import { FaCrown, FaBuilding, FaCloudUploadAlt, FaUserGraduate, FaUserShield } from "react-icons/fa";
+import { FaUserCog, FaBuilding, FaCloudUploadAlt, FaUserGraduate, FaUserShield } from "react-icons/fa";
 
 function RoleSelectionPage() {
   const navigate = useNavigate();
@@ -16,7 +16,7 @@ function RoleSelectionPage() {
 
           {/* Level 1: Super Admin */}
           <button className="roleBtn superBtn" onClick={() => navigate("/super-admin/login")}>
-            <FaCrown />
+            <FaUserCog />
             OSM Super Admin - Manage Institutions
           </button>
 

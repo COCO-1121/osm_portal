@@ -19,7 +19,7 @@ function UploadedCopies() {
   const [error, setError] = useState("");
   const [selectedPdf, setSelectedPdf] = useState(null);
 
-  const fetchDocuments = useCallback(async () => {
+  const fetchDocuments = useCallback(async (isSilent = false) => {
     const token = localStorage.getItem("uploader_token");
 
     if (!token) {
@@ -28,8 +28,10 @@ function UploadedCopies() {
       return;
     }
 
-    setLoading(true);
-    setError("");
+    if (!isSilent) {
+      setLoading(true);
+      setError("");
+    }
 
     try {
       const response = await fetch("/api/scanned-documents/", {
@@ -50,32 +52,44 @@ function UploadedCopies() {
       if (!response.ok) {
         const text = await response.text();
         console.error("Server Response:", response.status, text);
-        setError(
-          "Failed to fetch documents (Status " +
-            response.status +
-            "). " +
-            (text ? text.slice(0, 200) : "No details returned by server.")
-        );
+        if (!isSilent) {
+          setError(
+            "Failed to fetch documents (Status " +
+              response.status +
+              "). " +
+              (text ? text.slice(0, 200) : "No details returned by server.")
+          );
+        }
         setLoading(false);
         return;
       }
 
       const data = await response.json();
       setDocuments(data.documents || []);
+      setError("");
       setLoading(false);
     } catch (err) {
       console.error(err);
-      setError(
-        "Unable to connect to backend. Check that the server is running and reachable (" +
-          (err?.message || "network error") +
-          ")."
-      );
+      if (!isSilent) {
+        setError(
+          "Unable to connect to backend. Check that the server is running and reachable (" +
+            (err?.message || "network error") +
+            ")."
+        );
+      }
       setLoading(false);
     }
   }, [navigate]);
 
   useEffect(() => {
-    fetchDocuments();
+    fetchDocuments(false);
+    const handleFocus = () => fetchDocuments(true);
+    window.addEventListener("focus", handleFocus);
+    const interval = setInterval(() => fetchDocuments(true), 10000);
+    return () => {
+      window.removeEventListener("focus", handleFocus);
+      clearInterval(interval);
+    };
   }, [fetchDocuments]);
 
   const handleLogout = () => {
@@ -168,7 +182,7 @@ function UploadedCopies() {
   // with "Uploaded Copies" marked as the active item here.
   const navItems = [
     { label: "Home", icon: FaHome, onClick: () => navigate("/uploader/dashboard") },
-    { label: "Rejected Queue", icon: FaFileAlt, onClick: () => navigate("/rejected-queue") },
+    { label: "Rejected Queue", icon: FaFileAlt, onClick: () => navigate("/uploader/rejected-queue") },
     { label: "Uploaded Copies", icon: FaHistory, onClick: () => {} },
     { label: "Support", icon: FaQuestionCircle, onClick: () => {} },
   ];
@@ -275,8 +289,8 @@ function UploadedCopies() {
 
           <div style={{ display: "flex", alignItems: "center", gap: "12px" }}>
             <div style={{ textAlign: "right" }}>
-              <p style={{ fontSize: "14px", fontWeight: 600, color: "#1f2937", margin: 0 }}>Uploader</p>
-              <p style={{ fontSize: "12px", color: "#6b7280", margin: 0 }}>ID: 992831</p>
+              <p style={{ fontSize: "14px", fontWeight: 600, color: "#1f2937", margin: 0 }}>Document Uploader</p>
+              <p style={{ fontSize: "12px", color: "#6b7280", margin: 0 }}>ID: {localStorage.getItem("uploader_id") || "UPL001"}</p>
             </div>
             <div
               style={{

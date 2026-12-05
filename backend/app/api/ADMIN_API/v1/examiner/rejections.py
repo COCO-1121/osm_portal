@@ -82,34 +82,38 @@ def reject_script(
     """
     examiner = _get_examiner_user(db, current_examiner)
 
-    # 1. Find or create AnswerScript in Admin DB
+    # 1. Look up ScannedDocument in Uploader DB and move it to PENDING_ADMIN_REVIEW
+    # (NOT "Rejected" — Uploader only sees it if Admin selects RETURN_TO_UPLOADER)
+    uploader_file_path = f"/files/uploads/{payload.barcode}.pdf"
+    uploader_subject = payload.subject or "General Evaluation"
+    try:
+        with UploaderSessionLocal() as uploader_db:
+            scanned_doc = uploader_db.scalar(
+                select(ScannedDocument).where(ScannedDocument.barcode == payload.barcode)
+            )
+            if scanned_doc:
+                if scanned_doc.file_path:
+                    uploader_file_path = scanned_doc.file_path
+                if scanned_doc.original_filename and (not payload.subject or payload.subject == "PHYSICS (048)"):
+                    uploader_subject = scanned_doc.original_filename
+                elif scanned_doc.exam_id and not payload.subject:
+                    uploader_subject = scanned_doc.exam_id
+                scanned_doc.status = "PENDING_ADMIN_REVIEW"
+                uploader_db.commit()
+    except Exception as e:
+        logger.warning(f"Could not sync uploader DB on examiner reject: {e}")
+
+    # 2. Find or create AnswerScript in Admin DB
     script = db.scalar(
         select(AnswerScript).where(AnswerScript.barcode == payload.barcode)
     )
 
     if script is None:
-        file_path = f"/files/uploads/{payload.barcode}.pdf"
-        subject_name = payload.subject or "General Evaluation"
-
-        # Check Uploader DB for actual uploaded document details if available
-        try:
-            with UploaderSessionLocal() as uploader_db:
-                scanned_doc = uploader_db.scalar(
-                    select(ScannedDocument).where(ScannedDocument.barcode == payload.barcode)
-                )
-                if scanned_doc:
-                    if scanned_doc.file_path:
-                        file_path = scanned_doc.file_path
-                    if scanned_doc.exam_id and not payload.subject:
-                        subject_name = scanned_doc.exam_id
-        except Exception as e:
-            logger.warning(f"Could not read from uploader DB: {e}")
-
         script = AnswerScript(
             barcode=payload.barcode,
-            subject=subject_name or "General Evaluation",
+            subject=uploader_subject or "General Evaluation",
             centre_id="CTR001",
-            file_path=file_path,
+            file_path=uploader_file_path,
             assigned_examiner_id=examiner.id,
             status="PENDING_ADMIN_REVIEW",
         )

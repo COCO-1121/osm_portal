@@ -42,6 +42,13 @@ function EvaluatorScriptReport() {
     };
 
     fetchReports();
+    const handleFocus = () => fetchReports();
+    window.addEventListener("focus", handleFocus);
+    const interval = setInterval(fetchReports, 10000);
+    return () => {
+      window.removeEventListener("focus", handleFocus);
+      clearInterval(interval);
+    };
   }, []);
 
   // Compute unique subjects dynamically

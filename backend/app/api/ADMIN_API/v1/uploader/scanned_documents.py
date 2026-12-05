@@ -64,6 +64,41 @@ def list_scanned_documents(
     - **status**: Optional filter by status
     """
     try:
+        # Sync Admin DB return/UFM/completion statuses into Uploader DB before listing
+        try:
+            from app.db.session import AdminSessionLocal
+            from app.models.answer_script import AnswerScript
+            with AdminSessionLocal() as admin_db:
+                admin_scripts = admin_db.query(AnswerScript).filter(
+                    AnswerScript.barcode.isnot(None)
+                ).all()
+                status_map = {
+                    s.barcode: s.status for s in admin_scripts if s.barcode
+                }
+                if status_map:
+                    all_docs = db.query(ScannedDocument).filter(
+                        ScannedDocument.barcode.in_(list(status_map.keys()))
+                    ).all()
+                    changed = False
+                    for d in all_docs:
+                        adm_status = status_map.get(d.barcode)
+                        if adm_status == "RETURNED_TO_UPLOADER" and d.status not in ["Rejected", "RETURNED_TO_UPLOADER"]:
+                            d.status = "Rejected"
+                            changed = True
+                        elif adm_status == "UFM_CONFIRMED" and d.status != "UFM":
+                            d.status = "UFM"
+                            changed = True
+                        elif adm_status == "RETURNED_TO_EXAMINER" and d.status in ["Rejected", "RETURNED_TO_UPLOADER"]:
+                            d.status = "ASSIGNED"
+                            changed = True
+                        elif adm_status == "COMPLETED" and d.status not in ["Completed", "Evaluated"]:
+                            d.status = "Completed"
+                            changed = True
+                    if changed:
+                        db.commit()
+        except Exception as sync_err:
+            logger.warning(f"Could not sync Admin DB statuses in list_scanned_documents: {sync_err}")
+
         service = FileProcessorService(db)
         documents, total = service.list_documents(skip=skip, limit=limit, status=status)
         
@@ -515,6 +550,75 @@ def get_document_info(
         raise HTTPException(status_code=500, detail="Failed to get document info")
 
 
+def _sync_completed_to_admin_db(barcode: Optional[str], status_value: str):
+    """Sync completed/evaluated status back to Admin DB AnswerScript, ScriptRejection, and UFMCase."""
+    if not barcode:
+        return
+    status_upper = (status_value or "").strip().upper()
+    if status_upper not in ["COMPLETED", "EVALUATED"]:
+        return
+    try:
+        from app.db.session import AdminSessionLocal
+        from app.models.answer_script import AnswerScript
+        from app.models.script_rejection import ScriptRejection
+        from app.models.ufm_case import UFMCase
+        with AdminSessionLocal() as admin_db:
+            script = admin_db.query(AnswerScript).filter(AnswerScript.barcode == barcode).first()
+            if script:
+                script.status = "COMPLETED"
+                admin_db.query(ScriptRejection).filter(
+                    ScriptRejection.answer_script_id == script.id,
+                    ScriptRejection.status == "RETURNED_TO_EXAMINER",
+                ).update({"status": "RESOLVED"}, synchronize_session=False)
+                admin_db.query(UFMCase).filter(
+                    UFMCase.answer_script_id == script.id,
+                    UFMCase.status == "RETURNED_TO_EXAMINER",
+                ).update({"status": "RESOLVED"}, synchronize_session=False)
+                admin_db.commit()
+    except Exception as sync_err:
+        logger.warning(f"Failed to sync completed status to Admin DB for {barcode}: {sync_err}")
+
+
+@router.patch("/by-barcode/{barcode}/status")
+def update_document_status_by_barcode(
+    barcode: str,
+    status: str,
+    marks: Optional[float] = None,
+    max_marks: Optional[int] = None,
+    db: Session = Depends(get_uploader_db)
+):
+    """
+    Update document status and marks by barcode, and sync completion to Admin DB.
+    """
+    document = db.query(ScannedDocument).filter(ScannedDocument.barcode == barcode).first()
+    if not document:
+        # Handle Admin-seeded scripts (e.g. BC2026001) that live in Admin DB only
+        _sync_completed_to_admin_db(barcode, status)
+        return {
+            "message": "Admin script status synced successfully",
+            "document_id": None,
+            "barcode": barcode,
+            "status": status,
+        }
+
+    document.status = status
+    if marks is not None:
+        document.marks = marks
+    if max_marks is not None:
+        document.max_marks = max_marks
+
+    db.commit()
+    db.refresh(document)
+    _sync_completed_to_admin_db(document.barcode, status)
+
+    return {
+        "message": "Document status updated successfully",
+        "document_id": document.id,
+        "barcode": document.barcode,
+        "status": document.status,
+    }
+
+
 @router.patch("/{document_id}/status")
 def update_document_status(
     document_id: int,
@@ -542,6 +646,7 @@ def update_document_status(
             
         db.commit()
         db.refresh(document)
+        _sync_completed_to_admin_db(document.barcode, status)
         
         return {
             "message": "Document status updated successfully",
@@ -558,7 +663,7 @@ def update_document_status(
 @router.post("/reupload")
 async def reupload_document(
     file: UploadFile = File(...),
-    barcode: Optional[str] = None,
+    barcode: Optional[str] = Form(None),
     current_user: User = Depends(require_uploader_role),
     db: Session = Depends(get_uploader_db)
 ):
@@ -578,31 +683,78 @@ async def reupload_document(
                 detail=f"File type not allowed. Allowed types: {', '.join(settings.ALLOWED_FILE_TYPES)}"
             )
         
-        # If barcode is provided, try to find and update existing document
-        if barcode:
-            logger.info(f"Re-uploading document for barcode: {barcode}")
-        
         # Save uploaded file temporarily
         with tempfile.NamedTemporaryFile(delete=False, suffix=Path(file.filename).suffix) as temp_file:
             shutil.copyfileobj(file.file, temp_file)
             temp_path = temp_file.name
-        
-        # Process the file
-        # (fix: original_filename was missing before, causing the temp file
-        # name like "tmpXXXXXX.pdf" to be stored/shown instead of the real name)
-        document = service.process_file(
-            temp_path,
-            original_filename=file.filename,
-            uploaded_by=current_user.id
-        )
-        
-        # Re-use the existing barcode if one was supplied, otherwise generate one
-        document.barcode = barcode if barcode else generate_barcode(document.id)
-        # A re-upload is fresh, so it goes back to "Uploaded" (safely stored),
-        # ready for review again — same as a normal upload.
-        document.status = "Uploaded"
-        db.commit()
+
+        existing_doc = None
+        if barcode:
+            logger.info(f"Re-uploading document for barcode: {barcode}")
+            existing_doc = db.query(ScannedDocument).filter(ScannedDocument.barcode == barcode).first()
+
+        if existing_doc:
+            # Encrypt replacement file and update existing record in place to avoid unique barcode collision
+            service.ensure_scan_folder_exists()
+            encrypted_filename = service.generate_encrypted_filename(file.filename)
+            encrypted_path = service.scan_folder / encrypted_filename
+            file_size = service.get_file_size(temp_path)
+            mime_type = service.get_mime_type(file.filename)
+
+            service.encryption_util.encrypt_file(temp_path, str(encrypted_path))
+            os.remove(temp_path)
+
+            old_enc_path = service.scan_folder / existing_doc.encrypted_filename
+            if old_enc_path.exists() and old_enc_path != encrypted_path:
+                try:
+                    old_enc_path.unlink()
+                except Exception:
+                    pass
+
+            existing_doc.original_filename = file.filename
+            existing_doc.encrypted_filename = encrypted_filename
+            existing_doc.file_path = str(encrypted_path)
+            existing_doc.file_size = file_size
+            existing_doc.mime_type = mime_type
+            existing_doc.uploader_id = current_user.id
+            existing_doc.assigned_examiner_id = None
+            existing_doc.status = "Uploaded"
+            db.commit()
+            document = existing_doc
+        else:
+            document = service.process_file(
+                temp_path,
+                original_filename=file.filename,
+                uploaded_by=current_user.id
+            )
+            document.barcode = barcode if barcode else generate_barcode(document.id)
+            document.status = "Uploaded"
+            db.commit()
+
+        # Redistribute re-uploaded copy to an active examiner
+        distribute_unassigned_copies(db)
         db.refresh(document)
+
+        # Sync re-upload back to Admin DB so script clears from Uploader Rejected Queue
+        if document.barcode:
+            try:
+                from app.db.session import AdminSessionLocal
+                from app.models.answer_script import AnswerScript
+                from app.models.script_rejection import ScriptRejection
+                with AdminSessionLocal() as admin_db:
+                    script = admin_db.query(AnswerScript).filter(
+                        AnswerScript.barcode == document.barcode
+                    ).first()
+                    if script:
+                        script.status = "UPLOADED"
+                        script.file_path = document.file_path
+                        admin_db.query(ScriptRejection).filter(
+                            ScriptRejection.answer_script_id == script.id,
+                            ScriptRejection.status == "RETURNED_TO_UPLOADER",
+                        ).update({"status": "REUPLOADED"}, synchronize_session=False)
+                        admin_db.commit()
+            except Exception as sync_err:
+                logger.warning(f"Could not sync re-upload to Admin DB: {sync_err}")
         
         return FileUploadResponse(
             message="File re-uploaded and encrypted successfully",

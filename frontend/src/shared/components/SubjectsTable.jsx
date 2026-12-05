@@ -24,6 +24,13 @@ export default function SubjectsTable() {
     };
 
     fetchCopies();
+    const handleFocus = () => fetchCopies();
+    window.addEventListener("focus", handleFocus);
+    const interval = setInterval(fetchCopies, 10000);
+    return () => {
+      window.removeEventListener("focus", handleFocus);
+      clearInterval(interval);
+    };
   }, []);
 
   return (
