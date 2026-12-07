@@ -3,7 +3,14 @@ import { useNavigate } from "react-router-dom";
 import { FaUserCog, FaKey, FaUser, FaEye, FaEyeSlash, FaInfoCircle } from "react-icons/fa";
 import Navbar from "../components/Navbar";
 import Footer from "../components/Footer";
+import SavedLoginDropdown, {
+  getSavedLogins,
+  saveRecentLogin,
+  removeSavedLogin,
+} from "../components/SavedLoginDropdown";
 import "./SuperAdminDashboard.css";
+
+const SUPER_ADMIN_SAVED_KEY = "osm_saved_super_admin_logins";
 
 function SuperAdminLoginPage() {
   const navigate = useNavigate();
@@ -12,6 +19,8 @@ function SuperAdminLoginPage() {
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
+  const [savedLogins, setSavedLogins] = useState(() => getSavedLogins(SUPER_ADMIN_SAVED_KEY));
+  const [showSaved, setShowSaved] = useState(false);
 
   const handleClear = () => {
     setUserId("");
@@ -46,6 +55,13 @@ function SuperAdminLoginPage() {
       localStorage.setItem("super_admin_token", data.access_token);
       localStorage.setItem("super_admin_user_id", data.user_id);
       localStorage.setItem("super_admin_name", data.name);
+      setSavedLogins(
+        saveRecentLogin(
+          SUPER_ADMIN_SAVED_KEY,
+          { userId: data.user_id || userId.trim(), password },
+          "userId"
+        )
+      );
 
       navigate("/super-admin/dashboard");
     } catch (err) {
@@ -75,17 +91,23 @@ function SuperAdminLoginPage() {
             </div>
           </div>
 
-          <form onSubmit={handleLogin} className="mt-4">
-            <div className="mb-3">
-              <label className="text-xs text-gray-500">Super Admin User ID</label>
+          <form onSubmit={handleLogin} className="mt-4" autoComplete="on">
+            <div className="mb-3 relative">
+              <label htmlFor="super-admin-user-id" className="text-xs text-gray-500">Super Admin User ID</label>
               <div className="mt-1 flex items-center border border-gray-300 rounded-lg px-3 py-2 focus-within:border-blue-600 focus-within:ring-2 focus-within:ring-blue-100 bg-white">
                 <FaUser className="text-gray-400 mr-2 text-xs shrink-0" />
                 <input
+                  id="super-admin-user-id"
+                  name="superAdminUserId"
                   type="text"
+                  autoComplete="off"
                   placeholder="e.g. SUPERADMIN"
                   value={userId}
+                  onFocus={() => setShowSaved(true)}
+                  onBlur={() => setShowSaved(false)}
                   onChange={(e) => {
                     setUserId(e.target.value);
+                    setShowSaved(true);
                     if (error) setError("");
                   }}
                   className="w-full outline-none text-sm bg-transparent text-gray-800"
@@ -93,13 +115,35 @@ function SuperAdminLoginPage() {
                   required
                 />
               </div>
+
+              <SavedLoginDropdown
+                items={savedLogins.filter(
+                  (item) =>
+                    !userId.trim() ||
+                    savedLogins.some((s) => s.userId.toLowerCase() === userId.trim().toLowerCase()) ||
+                    item.userId.toLowerCase().includes(userId.trim().toLowerCase())
+                )}
+                visible={showSaved}
+                idField="userId"
+                subtitleFn={(item) => "•".repeat(Math.min(12, (item.password || "").length || 8))}
+                onSelect={(item) => {
+                  setUserId(item.userId || "");
+                  setPassword(item.password || "");
+                  setError("");
+                  setShowSaved(false);
+                }}
+                onRemove={(id) => setSavedLogins(removeSavedLogin(SUPER_ADMIN_SAVED_KEY, id, "userId"))}
+                onClose={() => setShowSaved(false)}
+              />
             </div>
 
             <div className="mb-3">
-              <label className="text-xs text-gray-500">Password</label>
+              <label htmlFor="super-admin-password" className="text-xs text-gray-500">Password</label>
               <div className="mt-1 flex items-center border border-gray-300 rounded-lg px-3 py-2 focus-within:border-blue-600 focus-within:ring-2 focus-within:ring-blue-100 bg-white">
                 <FaKey className="text-gray-400 mr-2 text-xs shrink-0" />
                 <input
+                  id="super-admin-password"
+                  name="superAdminPassword"
                   type={showPassword ? "text" : "password"}
                   placeholder="••••••••"
                   value={password}
@@ -108,7 +152,7 @@ function SuperAdminLoginPage() {
                     if (error) setError("");
                   }}
                   className="w-full outline-none text-sm bg-transparent text-gray-800"
-                  autoComplete="new-password"
+                  autoComplete="current-password"
                   disabled={loading}
                   required
                 />

@@ -2,6 +2,11 @@ import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import Navbar from "../../shared/components/Navbar";
 import Footer from "../../shared/components/Footer";
+import SavedLoginDropdown, {
+  getSavedLogins,
+  saveRecentLogin,
+  removeSavedLogin,
+} from "../../shared/components/SavedLoginDropdown";
 import {
   FaUser,
   FaPhone,
@@ -11,6 +16,8 @@ import {
   FaInfoCircle,
 } from "react-icons/fa";
 
+const UPLOADER_SAVED_KEY = "osm_saved_uploader_logins";
+
 function UploaderLoginPage() {
   const navigate = useNavigate();
   const [userId, setUserId] = useState("");
@@ -19,6 +26,8 @@ function UploaderLoginPage() {
   const [phoneNumber, setPhoneNumber] = useState("");
   const [error, setError] = useState("");
   const [isLoading, setIsLoading] = useState(false);
+  const [savedLogins, setSavedLogins] = useState(() => getSavedLogins(UPLOADER_SAVED_KEY));
+  const [showSaved, setShowSaved] = useState(false);
 
   const handleClear = () => {
     setUserId("");
@@ -60,8 +69,17 @@ function UploaderLoginPage() {
       }
 
       if (data && data.access_token) {
+        const cleanId = userId.trim();
+        const cleanPhone = phoneNumber.trim();
         localStorage.setItem("uploader_token", data.access_token);
-        localStorage.setItem("uploader_id", userId.trim());
+        localStorage.setItem("uploader_id", cleanId);
+        setSavedLogins(
+          saveRecentLogin(
+            UPLOADER_SAVED_KEY,
+            { userId: cleanId, phone: cleanPhone, password },
+            "userId"
+          )
+        );
         navigate("/uploader/dashboard");
       } else {
         setError("Invalid response from server.");
@@ -97,10 +115,10 @@ function UploaderLoginPage() {
             Login to manage the On-Screen Marking System script uploads.
           </p>
 
-          <form onSubmit={handleLogin} onKeyDown={handleKeyDown}>
+          <form onSubmit={handleLogin} onKeyDown={handleKeyDown} autoComplete="on">
             {/* Uploader User ID */}
-            <div className="mb-2.5">
-              <label className="text-xs text-gray-500 font-medium">
+            <div className="mb-2.5 relative">
+              <label htmlFor="uploader-user-id" className="text-xs text-gray-500 font-medium">
                 Uploader User ID
               </label>
 
@@ -108,10 +126,16 @@ function UploaderLoginPage() {
                 <FaUser className="text-gray-400 mr-2 text-xs" />
 
                 <input
+                  id="uploader-user-id"
+                  name="uploaderUserId"
                   type="text"
+                  autoComplete="off"
                   value={userId}
+                  onFocus={() => setShowSaved(true)}
+                  onBlur={() => setShowSaved(false)}
                   onChange={(e) => {
                     setUserId(e.target.value);
+                    setShowSaved(true);
                     if (error) setError("");
                   }}
                   placeholder="UPL001"
@@ -119,11 +143,32 @@ function UploaderLoginPage() {
                   disabled={isLoading}
                 />
               </div>
+
+              <SavedLoginDropdown
+                items={savedLogins.filter(
+                  (item) =>
+                    !userId.trim() ||
+                    savedLogins.some((s) => s.userId.toLowerCase() === userId.trim().toLowerCase()) ||
+                    item.userId.toLowerCase().includes(userId.trim().toLowerCase())
+                )}
+                visible={showSaved}
+                idField="userId"
+                subtitleFn={(item) => `${item.phone || ""} · ${"•".repeat(Math.min(10, (item.password || "").length || 8))}`}
+                onSelect={(item) => {
+                  setUserId(item.userId || "");
+                  setPhoneNumber(item.phone || "");
+                  setPassword(item.password || "");
+                  setError("");
+                  setShowSaved(false);
+                }}
+                onRemove={(id) => setSavedLogins(removeSavedLogin(UPLOADER_SAVED_KEY, id, "userId"))}
+                onClose={() => setShowSaved(false)}
+              />
             </div>
 
             {/* Phone Number */}
             <div className="mb-2.5">
-              <label className="text-xs text-gray-500 font-medium">
+              <label htmlFor="uploader-phone" className="text-xs text-gray-500 font-medium">
                 Phone Number
               </label>
 
@@ -131,7 +176,10 @@ function UploaderLoginPage() {
                 <FaPhone className="text-gray-400 mr-2 text-xs" />
 
                 <input
-                  type="text"
+                  id="uploader-phone"
+                  name="uploaderPhone"
+                  type="tel"
+                  autoComplete="tel"
                   value={phoneNumber}
                   onChange={(e) => {
                     setPhoneNumber(e.target.value);
@@ -146,7 +194,7 @@ function UploaderLoginPage() {
 
             {/* Password */}
             <div className="mb-2.5">
-              <label className="text-xs text-gray-500 font-medium">
+              <label htmlFor="uploader-password" className="text-xs text-gray-500 font-medium">
                 Password
               </label>
 
@@ -154,6 +202,8 @@ function UploaderLoginPage() {
                 <FaLock className="text-gray-400 mr-2 text-xs" />
 
                 <input
+                  id="uploader-password"
+                  name="uploaderPassword"
                   type={showPassword ? "text" : "password"}
                   value={password}
                   onChange={(e) => {
@@ -162,7 +212,7 @@ function UploaderLoginPage() {
                   }}
                   placeholder="••••••••"
                   className="w-full outline-none text-sm bg-transparent"
-                  autoComplete="new-password"
+                  autoComplete="current-password"
                   disabled={isLoading}
                 />
 

@@ -324,3 +324,18 @@ This document tracks all changes made to primary entry-point files and secondary
   - `uploader/scanned_documents.py`: Reconciled `AnswerScript` statuses (`RETURNED_TO_UPLOADER`, `UFM_CONFIRMED`, `RETURNED_TO_EXAMINER`, `COMPLETED`) into `ScannedDocument` on `GET /scanned-documents/`, and allowed `PATCH /by-barcode/{barcode}/status` to sync Admin-seeded scripts cleanly.
   - `examiner/dashboard.py`: Surfaced `RETURNED_TO_EXAMINER` scripts in `/examiner/dashboard/assigned-copies` with `"Returned to Examiner"` status (including Admin-only seeded scripts).
   - `examiner/pages/RejectedQueue.jsx`: Added window `focus` + 10s polling, real PDF blob preview, Admin remarks display, and "Resume Evaluation" action navigating to `/examiner/evaluation/:barcode`.
+
+### [2026-12-07] Examiner Mandatory Bank Details Enforcement Fix
+- **Target Files**: `frontend/src/examiner/pages/BankDetails.jsx`, `frontend/src/shared/layouts/DashboardLayout.jsx`, `frontend/src/shared/components/Sidebar.jsx`, `frontend/src/shared/components/ExaminerLoginCard.jsx`
+- **Reason**: Examiners could navigate back out of Banking without re-entering required details (or retain stale completion flags across logout/login and direct route renders).
+- **Changes Applied**:
+  - `BankDetails.jsx`: Cleared `examiner_bank_details_updated` and `examiner_bank_details` and reset all profile/bank form fields on mount so opening Banking always requires re-entering and submitting all fields via **Update Details**; prevented **Cancel** from bypassing to `/examiner/subjects`.
+  - `DashboardLayout.jsx`: Suppressed rendering child `<Outlet />` routes until both instructions acceptance and completed bank details validation pass.
+  - `Sidebar.jsx` & `ExaminerLoginCard.jsx`: Cleared `examiner_instructions_accepted`, `examiner_bank_details_updated`, and `examiner_bank_details` on logout and fresh login.
+
+### [2026-12-07] Browser Autofill / Saved Info Support on Uploader, SuperAdmin & Institution Logins
+- **Target Files**: `frontend/src/uploader/pages/UploaderLoginPage.jsx`, `frontend/src/shared/pages/SuperAdminLoginPage.jsx`, `frontend/src/shared/pages/InstitutionLoginPage.jsx`
+- **Reason**: Uploader, SuperAdmin, and Institution login forms lacked `name`/`id` attributes and set `autoComplete="new-password"`, preventing browser autofill / "Saved info" suggestions from appearing as they do on Examiner Portal.
+- **Changes Applied**:
+  - Added distinct `id`, `name`, `autoComplete` (`username`, `tel`, `current-password`), `htmlFor` label bindings, and `<form autoComplete="on">` across all three login pages.
+  - Added reusable `SavedLoginDropdown` (`frontend/src/shared/components/SavedLoginDropdown.jsx`) to automatically save recently used login details in `localStorage` upon successful authentication and display an instant one-click "Saved info" (`Last used`) autofill menu on Uploader, Super Admin, and Institution login pages.

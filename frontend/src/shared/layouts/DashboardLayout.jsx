@@ -25,25 +25,25 @@ export default function DashboardLayout() {
   const location = useLocation();
   const navigate = useNavigate();
 
-  useEffect(() => {
-    const isInstructionsAccepted = localStorage.getItem("examiner_instructions_accepted") === "true";
-    const isBankUpdated = checkBankDetailsComplete();
-    const currentPath = location.pathname;
-    
-    if (!currentPath.startsWith("/examiner") || currentPath === "/examiner/login") return;
+  const isInstructionsAccepted = localStorage.getItem("examiner_instructions_accepted") === "true";
+  const isBankUpdated = checkBankDetailsComplete();
+  const currentPath = location.pathname;
+  const isExaminerProtected = currentPath.startsWith("/examiner") && currentPath !== "/examiner/login";
 
-    // 1. Must accept instructions first
-    if (!isInstructionsAccepted && currentPath !== "/examiner/instructions") {
+  const needsInstructions = isExaminerProtected && !isInstructionsAccepted && currentPath !== "/examiner/instructions";
+  const needsBankDetails = isExaminerProtected && isInstructionsAccepted && !isBankUpdated && currentPath !== "/examiner/bank-details" && currentPath !== "/examiner/instructions";
+
+  useEffect(() => {
+    if (needsInstructions) {
       navigate("/examiner/instructions", { replace: true });
       return;
     }
 
-    // 2. Must complete bank details after instructions
-    if (isInstructionsAccepted && !isBankUpdated && currentPath !== "/examiner/bank-details" && currentPath !== "/examiner/instructions") {
+    if (needsBankDetails) {
       navigate("/examiner/bank-details", { replace: true });
       return;
     }
-  }, [location.pathname, navigate]);
+  }, [needsInstructions, needsBankDetails, navigate]);
 
   return (
     <div className="dashboard">
@@ -56,7 +56,7 @@ export default function DashboardLayout() {
 
         <div className="dashboard-content">
 
-          <Outlet />
+          {!needsInstructions && !needsBankDetails ? <Outlet /> : null}
 
         </div>
 

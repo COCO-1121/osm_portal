@@ -101,6 +101,7 @@ function ExaminerLoginCard() {
       // Reset flags for new login session
       localStorage.removeItem("examiner_instructions_accepted");
       localStorage.removeItem("examiner_bank_details_updated");
+      localStorage.removeItem("examiner_bank_details");
       
       navigate("/examiner/instructions");
     } catch (error) {

@@ -3,7 +3,14 @@ import { useNavigate } from "react-router-dom";
 import { FaBuilding, FaKey, FaEye, FaEyeSlash, FaInfoCircle } from "react-icons/fa";
 import Navbar from "../components/Navbar";
 import Footer from "../components/Footer";
+import SavedLoginDropdown, {
+  getSavedLogins,
+  saveRecentLogin,
+  removeSavedLogin,
+} from "../components/SavedLoginDropdown";
 import "./InstitutionDashboard.css";
+
+const INSTITUTION_SAVED_KEY = "osm_saved_institution_logins";
 
 function InstitutionLoginPage() {
   const navigate = useNavigate();
@@ -12,6 +19,8 @@ function InstitutionLoginPage() {
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
+  const [savedLogins, setSavedLogins] = useState(() => getSavedLogins(INSTITUTION_SAVED_KEY));
+  const [showSaved, setShowSaved] = useState(false);
 
   const handleClear = () => {
     setInstituteId("");
@@ -47,6 +56,13 @@ function InstitutionLoginPage() {
       localStorage.setItem("institution_token", data.access_token);
       localStorage.setItem("institute_id", data.institute_id);
       localStorage.setItem("institution_name", data.name);
+      setSavedLogins(
+        saveRecentLogin(
+          INSTITUTION_SAVED_KEY,
+          { instituteId: data.institute_id || instituteId.trim(), name: data.name, password },
+          "instituteId"
+        )
+      );
 
       navigate("/institution/dashboard");
     } catch (err) {
@@ -76,17 +92,23 @@ function InstitutionLoginPage() {
             </div>
           </div>
 
-          <form onSubmit={handleLogin} className="mt-4">
-            <div className="mb-3">
-              <label className="text-xs text-gray-500">Institute ID</label>
+          <form onSubmit={handleLogin} className="mt-4" autoComplete="on">
+            <div className="mb-3 relative">
+              <label htmlFor="institution-id" className="text-xs text-gray-500">Institute ID</label>
               <div className="mt-1 flex items-center border border-gray-300 rounded-lg px-3 py-2 focus-within:border-blue-600 focus-within:ring-2 focus-within:ring-blue-100 bg-white">
                 <FaBuilding className="text-gray-400 mr-2 text-xs shrink-0" />
                 <input
+                  id="institution-id"
+                  name="institutionId"
                   type="text"
+                  autoComplete="off"
                   placeholder="e.g. INST-001"
                   value={instituteId}
+                  onFocus={() => setShowSaved(true)}
+                  onBlur={() => setShowSaved(false)}
                   onChange={(e) => {
                     setInstituteId(e.target.value);
+                    setShowSaved(true);
                     if (error) setError("");
                   }}
                   className="w-full outline-none text-sm bg-transparent text-gray-800"
@@ -94,13 +116,39 @@ function InstitutionLoginPage() {
                   required
                 />
               </div>
+
+              <SavedLoginDropdown
+                items={savedLogins.filter(
+                  (item) =>
+                    !instituteId.trim() ||
+                    savedLogins.some((s) => s.instituteId.toLowerCase() === instituteId.trim().toLowerCase()) ||
+                    item.instituteId.toLowerCase().includes(instituteId.trim().toLowerCase())
+                )}
+                visible={showSaved}
+                idField="instituteId"
+                subtitleFn={(item) =>
+                  `${item.name ? `${item.name} · ` : ""}${"•".repeat(Math.min(10, (item.password || "").length || 8))}`
+                }
+                onSelect={(item) => {
+                  setInstituteId(item.instituteId || "");
+                  setPassword(item.password || "");
+                  setError("");
+                  setShowSaved(false);
+                }}
+                onRemove={(id) =>
+                  setSavedLogins(removeSavedLogin(INSTITUTION_SAVED_KEY, id, "instituteId"))
+                }
+                onClose={() => setShowSaved(false)}
+              />
             </div>
 
             <div className="mb-3">
-              <label className="text-xs text-gray-500">Password</label>
+              <label htmlFor="institution-password" className="text-xs text-gray-500">Password</label>
               <div className="mt-1 flex items-center border border-gray-300 rounded-lg px-3 py-2 focus-within:border-blue-600 focus-within:ring-2 focus-within:ring-blue-100 bg-white">
                 <FaKey className="text-gray-400 mr-2 text-xs shrink-0" />
                 <input
+                  id="institution-password"
+                  name="institutionPassword"
                   type={showPassword ? "text" : "password"}
                   placeholder="••••••••"
                   value={password}
@@ -109,7 +157,7 @@ function InstitutionLoginPage() {
                     if (error) setError("");
                   }}
                   className="w-full outline-none text-sm bg-transparent text-gray-800"
-                  autoComplete="new-password"
+                  autoComplete="current-password"
                   disabled={loading}
                   required
                 />

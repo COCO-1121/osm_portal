@@ -34,11 +34,28 @@ function BankDetails() {
   });
 
   useEffect(() => {
-    const storedUserId = localStorage.getItem("examinerUserId") || "EX001";
+    const storedUserId = localStorage.getItem("examinerUserId") || localStorage.getItem("examiner_id") || "EX001";
     if (storedUserId) {
       setUserId(storedUserId);
-      setFormData(prev => ({ ...prev, examinerId: storedUserId }));
     }
+    // Require re-entering all Evaluator Profile & Bank Details whenever Banking is opened
+    localStorage.removeItem("examiner_bank_details_updated");
+    localStorage.removeItem("examiner_bank_details");
+    setFormData({
+      examinerId: "",
+      evaluatorName: "",
+      mobile: "",
+      email: "",
+      bankNameAsPerAccount: "",
+      accountNumber: "",
+      confirmAccountNumber: "",
+      ifsc: "",
+      bankName: "",
+      branch: "",
+      bankAddress: "",
+    });
+    setIfscVerified(false);
+    setErrors({});
   }, []);
 
   const [errors, setErrors] = useState({});
@@ -96,12 +113,7 @@ function BankDetails() {
   };
 
   const handleCancel = () => {
-    const isUpdated = localStorage.getItem("examiner_bank_details_updated");
-    if (!isUpdated) {
-      alert("Filling Evaluator Profile & Bank Details is mandatory. Please complete the form and click 'Update Details' to proceed.");
-      return;
-    }
-    navigate('/examiner/subjects');
+    alert("Filling all Evaluator Profile & Bank Details is mandatory. Please complete every field and click 'Update Details' to proceed.");
   };
 
   const handleUpdate = () => {
