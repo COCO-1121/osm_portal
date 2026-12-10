@@ -42,7 +42,7 @@ class Institution(Base):
     )
 
     phone: Mapped[str] = mapped_column(
-        String(20),
+        String(50),
         nullable=False,
     )
 
@@ -83,7 +83,7 @@ class Institution(Base):
     )
 
     contact_person_phone: Mapped[str] = mapped_column(
-        String(20),
+        String(50),
         default="9876543210",
         nullable=False,
     )

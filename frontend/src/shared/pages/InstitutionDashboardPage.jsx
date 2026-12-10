@@ -14,6 +14,11 @@ import {
   FaBook,
 } from "react-icons/fa";
 import "./InstitutionDashboard.css";
+import {
+  sanitizePhoneDigits,
+  validatePhoneDigits,
+  extractApiErrorMessage,
+} from "../utils/validators";
 
 const COUNTRY_CODES = [
   { code: "+91", label: "+91" },
@@ -121,27 +126,26 @@ function InstitutionDashboardPage() {
     localStorage.removeItem("institution_token");
     localStorage.removeItem("institute_id");
     localStorage.removeItem("institution_name");
-    navigate("/");
+    navigate("/", { replace: true });
   };
 
   const handlePhoneDigitChange = (setter) => (e) => {
-    const cleaned = e.target.value.replace(/\D/g, "").slice(0, 10);
-    setter(cleaned);
+    setter(sanitizePhoneDigits(e.target.value, 10));
   };
 
   const handleCreateAdmin = async (e) => {
     e.preventDefault();
     setMsg({ text: "", type: "" });
 
-    if (adminPhoneDigits.length !== 10) {
+    const phoneErr = validatePhoneDigits(adminPhoneDigits, "Admin Phone Number", 10, 10);
+    if (phoneErr) {
       setMsg({
-        text: "Admin Phone Number must be a valid 10-digit number.",
+        text: phoneErr,
         type: "error",
       });
       return;
     }
 
-    const fullPhone = `${adminCountryCode} ${adminPhoneDigits}`;
     setSubmitting(true);
 
     try {
@@ -160,7 +164,7 @@ function InstitutionDashboardPage() {
       const data = await res.json();
 
       if (!res.ok) {
-        throw new Error(data.detail || "Failed to create Admin account");
+        throw new Error(extractApiErrorMessage(data, "Failed to create Admin account"));
       }
 
       setMsg({
@@ -185,9 +189,10 @@ function InstitutionDashboardPage() {
     e.preventDefault();
     setMsg({ text: "", type: "" });
 
-    if (uploaderPhoneDigits.length !== 10) {
+    const phoneErr = validatePhoneDigits(uploaderPhoneDigits, "Uploader Phone Number", 10, 10);
+    if (phoneErr) {
       setMsg({
-        text: "Uploader Phone Number must be a valid 10-digit number.",
+        text: phoneErr,
         type: "error",
       });
       return;
@@ -211,7 +216,7 @@ function InstitutionDashboardPage() {
       const data = await res.json();
 
       if (!res.ok) {
-        throw new Error(data.detail || "Failed to create Uploader account");
+        throw new Error(extractApiErrorMessage(data, "Failed to create Uploader account"));
       }
 
       setMsg({
@@ -384,7 +389,8 @@ function InstitutionDashboardPage() {
                           ))}
                         </select>
                         <input
-                          type="text"
+                          type="tel"
+                          maxLength={10}
                           placeholder="e.g. 9000000010"
                           value={adminPhoneDigits}
                           onChange={handlePhoneDigitChange(setAdminPhoneDigits)}
@@ -478,7 +484,8 @@ function InstitutionDashboardPage() {
                           ))}
                         </select>
                         <input
-                          type="text"
+                          type="tel"
+                          maxLength={10}
                           placeholder="e.g. 9000000020"
                           value={uploaderPhoneDigits}
                           onChange={handlePhoneDigitChange(setUploaderPhoneDigits)}

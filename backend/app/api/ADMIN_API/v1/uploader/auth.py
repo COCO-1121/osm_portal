@@ -23,8 +23,26 @@ class UploaderLoginRequest(BaseModel):
 def clean_phone(p: str) -> str:
     if not p:
         return ""
-    digits = "".join(filter(str.isdigit, str(p)))
-    return digits[-10:] if len(digits) >= 10 else digits
+    return "".join(filter(str.isdigit, str(p)))
+
+
+def phones_match(stored_phone: str | None, input_phone: str) -> bool:
+    stored_raw = (stored_phone or "").strip()
+    input_raw = (input_phone or "").strip()
+    if not stored_raw or not input_raw:
+        return False
+    if stored_raw == input_raw:
+        return True
+    stored_digits = clean_phone(stored_raw)
+    input_digits = clean_phone(input_raw)
+    if not stored_digits or not input_digits:
+        return False
+    if stored_digits == input_digits:
+        return True
+    # Only fall back to 10-digit suffix when a '+' country-code prefix is used
+    if (stored_raw.startswith("+") or input_raw.startswith("+")) and len(stored_digits) >= 10 and len(input_digits) >= 10:
+        return stored_digits[-10:] == input_digits[-10:]
+    return False
 
 
 @router.post("/login")
@@ -66,10 +84,8 @@ def login(data: UploaderLoginRequest, db: Session = Depends(get_uploader_db)):
     else:
         print(f"  ❌ Step 2 (Role): MISMATCH! User role is '{role_name}', expected 'UPLOADER'")
 
-    # Step 3: Check Phone Number (flexible digit matching)
-    db_phone_clean = clean_phone(user.phone)
-    input_phone_clean = clean_phone(phone_clean)
-    phone_matches = (user.phone.strip() == phone_clean) or (db_phone_clean == input_phone_clean)
+    # Step 3: Check Phone Number (supports 10-15 digits & optional country-code spacing)
+    phone_matches = phones_match(user.phone, phone_clean)
 
     if phone_matches:
         print(f"  ✅ Step 3 (Phone Number): Match! Input '{phone_clean}' matches DB '{user.phone}'")

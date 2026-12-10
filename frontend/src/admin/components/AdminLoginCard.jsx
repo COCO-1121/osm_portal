@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useAdmin } from "../context/AdminContext";
+import { sanitizePhoneDigits, validatePhoneDigits } from "../../shared/utils/validators";
 
 import {
   FaUserShield,
@@ -27,9 +28,11 @@ function AdminLoginCard() {
   const [isLoading, setIsLoading] = useState(false);
 
   const handleChange = (e) => {
+    const { name, value } = e.target;
+    const nextValue = name === "phone" ? sanitizePhoneDigits(value, 10) : value;
     setFormData({
       ...formData,
-      [e.target.name]: e.target.value,
+      [name]: nextValue,
     });
 
     // Remove previous error when user starts editing
@@ -54,6 +57,12 @@ function AdminLoginCard() {
     if (!formData.adminId.trim() || !formData.password || !formData.instituteId.trim() ||
     !formData.phone.trim()) {
       setError("Please fill in all fields.");
+      return;
+    }
+
+    const phoneErr = validatePhoneDigits(formData.phone, "Phone Number", 10, 10);
+    if (phoneErr) {
+      setError(phoneErr);
       return;
     }
 
@@ -177,12 +186,13 @@ function AdminLoginCard() {
           <FaPhone className="text-gray-400 mr-2 text-xs" />
 
           <input
-            type="text"
+            type="tel"
             name="phone"
+            maxLength={10}
             value={formData.phone}
             onChange={handleChange}
             onKeyDown={handleKeyDown}
-            placeholder="+91 XXXXX XXXXX"
+            placeholder="10-digit phone number"
             className="w-full outline-none text-sm bg-transparent"
             disabled={isLoading}
           />

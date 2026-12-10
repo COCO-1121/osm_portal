@@ -20,6 +20,8 @@ function AdminSidebar() {
     );
 
     if (confirmLogout) {
+      localStorage.removeItem("adminToken");
+      localStorage.removeItem("admin_token");
       localStorage.removeItem("access_token");
       localStorage.removeItem("token_type");
       localStorage.removeItem("admin_user");

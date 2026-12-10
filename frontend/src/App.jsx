@@ -49,6 +49,12 @@ import PreviewPage from './uploader/pages/PreviewPage';
 import RejectedQueue from './uploader/pages/RejectedQueue';
 
 import AdminProtectedRoute from './admin/components/AdminProtectedRoute';
+import PortalProtectedRoute from './shared/components/PortalProtectedRoute';
+
+const SUPER_ADMIN_TOKEN_KEYS = ['super_admin_token'];
+const INSTITUTION_TOKEN_KEYS = ['institution_token'];
+const EXAMINER_TOKEN_KEYS = ['examinerToken', 'examiner_token'];
+const UPLOADER_TOKEN_KEYS = ['uploader_token', 'uploaderToken'];
 
 import './App.css';
 
@@ -61,9 +67,29 @@ function App() {
         <Route path="/" element={<RoleSelectionPage />} />
         <Route path="/home" element={<Home />} />
         <Route path="/super-admin/login" element={<SuperAdminLoginPage />} />
-        <Route path="/super-admin/dashboard" element={<SuperAdminDashboardPage />} />
         <Route path="/institution/login" element={<InstitutionLoginPage />} />
-        <Route path="/institution/dashboard" element={<InstitutionDashboardPage />} />
+
+        <Route
+          element={
+            <PortalProtectedRoute
+              tokenKeys={SUPER_ADMIN_TOKEN_KEYS}
+              redirectTo="/super-admin/login"
+            />
+          }
+        >
+          <Route path="/super-admin/dashboard" element={<SuperAdminDashboardPage />} />
+        </Route>
+
+        <Route
+          element={
+            <PortalProtectedRoute
+              tokenKeys={INSTITUTION_TOKEN_KEYS}
+              redirectTo="/institution/login"
+            />
+          }
+        >
+          <Route path="/institution/dashboard" element={<InstitutionDashboardPage />} />
+        </Route>
 
 
         {/* ================= PUBLIC ADMIN ROUTES ================= */}
@@ -187,19 +213,33 @@ function App() {
         />
 
         <Route
-          path="/examiner/evaluation"
-          element={<EvaluationPage />}
-        />
+          element={
+            <PortalProtectedRoute
+              tokenKeys={EXAMINER_TOKEN_KEYS}
+              redirectTo="/examiner/login"
+            />
+          }
+        >
+          <Route
+            path="/examiner/evaluation"
+            element={<EvaluationPage />}
+          />
 
-        <Route
-          path="/examiner/evaluation/:scriptId"
-          element={<KeyedEvaluationPage />}
-        />
+          <Route
+            path="/examiner/evaluation/:scriptId"
+            element={<KeyedEvaluationPage />}
+          />
 
-        <Route
-          path="/evaluation/:subjectId"
-          element={<KeyedEvaluationPage />}
-        />
+          <Route
+            path="/evaluation/:subjectId"
+            element={<KeyedEvaluationPage />}
+          />
+
+          <Route
+            path="/rejected-queue"
+            element={<ExaminerRejectedQueue />}
+          />
+        </Route>
 
 
         {/* ================= UPLOADER ROUTES ================= */}
@@ -215,42 +255,43 @@ function App() {
         />
 
         <Route
-          path="/uploader/dashboard"
-          element={<UploaderDashboardPage />}
-        />
+          element={
+            <PortalProtectedRoute
+              tokenKeys={UPLOADER_TOKEN_KEYS}
+              redirectTo="/uploader/login"
+            />
+          }
+        >
+          <Route
+            path="/uploader/dashboard"
+            element={<UploaderDashboardPage />}
+          />
 
-        <Route
-          path="/uploader/uploads"
-          element={<UploadedCopies />}
-        />
+          <Route
+            path="/uploader/uploads"
+            element={<UploadedCopies />}
+          />
 
-        <Route
-          path="/uploader/uploaded-copies"
-          element={<UploadedCopies />}
-        />
+          <Route
+            path="/uploader/uploaded-copies"
+            element={<UploadedCopies />}
+          />
 
-        <Route
-          path="/uploader/preview"
-          element={<PreviewPage />}
-        />
+          <Route
+            path="/uploader/preview"
+            element={<PreviewPage />}
+          />
 
-        <Route
-          path="/uploader/preview/:docId"
-          element={<PreviewPage />}
-        />
+          <Route
+            path="/uploader/preview/:docId"
+            element={<PreviewPage />}
+          />
 
-        <Route
-          path="/uploader/rejected-queue"
-          element={<RejectedQueue />}
-        />
-
-
-        {/* ================= SHARED / LEGACY ROUTE ALIASES ================= */}
-
-        <Route
-          path="/rejected-queue"
-          element={<ExaminerRejectedQueue />}
-        />
+          <Route
+            path="/uploader/rejected-queue"
+            element={<RejectedQueue />}
+          />
+        </Route>
 
 
         {/* ================= FALLBACK ================= */}

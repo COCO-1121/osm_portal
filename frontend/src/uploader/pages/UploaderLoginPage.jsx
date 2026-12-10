@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import Navbar from "../../shared/components/Navbar";
 import Footer from "../../shared/components/Footer";
+import { sanitizePhoneDigits, validatePhoneDigits } from "../../shared/utils/validators";
 import SavedLoginDropdown, {
   getSavedLogins,
   saveRecentLogin,
@@ -41,6 +42,12 @@ function UploaderLoginPage() {
 
     if (!userId.trim() || !password || !phoneNumber.trim()) {
       setError("Please fill in all fields.");
+      return;
+    }
+
+    const phoneErr = validatePhoneDigits(phoneNumber, "Phone Number", 10, 10);
+    if (phoneErr) {
+      setError(phoneErr);
       return;
     }
 
@@ -156,7 +163,7 @@ function UploaderLoginPage() {
                 subtitleFn={(item) => `${item.phone || ""} · ${"•".repeat(Math.min(10, (item.password || "").length || 8))}`}
                 onSelect={(item) => {
                   setUserId(item.userId || "");
-                  setPhoneNumber(item.phone || "");
+                  setPhoneNumber(String(item.phone || "").replace(/\D/g, "").slice(-10));
                   setPassword(item.password || "");
                   setError("");
                   setShowSaved(false);
@@ -179,13 +186,14 @@ function UploaderLoginPage() {
                   id="uploader-phone"
                   name="uploaderPhone"
                   type="tel"
+                  maxLength={10}
                   autoComplete="tel"
                   value={phoneNumber}
                   onChange={(e) => {
-                    setPhoneNumber(e.target.value);
+                    setPhoneNumber(sanitizePhoneDigits(e.target.value, 10));
                     if (error) setError("");
                   }}
-                  placeholder="+91 XXXXX XXXXX"
+                  placeholder="10-digit phone number"
                   className="w-full outline-none text-sm bg-transparent"
                   disabled={isLoading}
                 />

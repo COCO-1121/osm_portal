@@ -6,6 +6,11 @@ import {
   resetPassword,
   changeStatus,
 } from "../services/examinerService.jsx";
+import {
+  validateEmailStrict,
+  sanitizePhoneDigits,
+  validatePhoneDigits,
+} from "../../shared/utils/validators";
 
 function EditExaminerModal({
   examiner,
@@ -40,9 +45,10 @@ function EditExaminerModal({
   }, [examiner]);
 
   const updateField = (field, value) => {
+    const nextValue = field === "phone" ? sanitizePhoneDigits(value, 10) : value;
     setForm((prev) => ({
       ...prev,
-      [field]: value,
+      [field]: nextValue,
     }));
   };
 
@@ -68,6 +74,17 @@ function EditExaminerModal({
   };
 
   const saveChanges = async () => {
+    const emailErr = validateEmailStrict(form.email, "Email");
+    if (emailErr) {
+      alert(emailErr);
+      return;
+    }
+    const phoneErr = validatePhoneDigits(form.phone, "Phone Number", 10, 10);
+    if (phoneErr) {
+      alert(phoneErr);
+      return;
+    }
+
     try {
       setLoading(true);
 
@@ -213,6 +230,8 @@ function EditExaminerModal({
               <label className="block mb-1 font-medium">Phone</label>
 
               <input
+                type="tel"
+                maxLength={10}
                 autoComplete="off"
                 value={form.phone}
                 onChange={(e) =>

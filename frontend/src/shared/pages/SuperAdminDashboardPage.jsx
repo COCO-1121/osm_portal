@@ -18,6 +18,12 @@ import {
   FaEyeSlash,
 } from "react-icons/fa";
 import "./SuperAdminDashboard.css";
+import {
+  validateEmailStrict,
+  sanitizePhoneDigits,
+  validatePhoneDigits,
+  extractApiErrorMessage,
+} from "../utils/validators";
 
 const COUNTRY_CODES = [
   { code: "+91", label: "+91" },
@@ -137,7 +143,7 @@ function SuperAdminDashboardPage() {
     localStorage.removeItem("super_admin_token");
     localStorage.removeItem("super_admin_user_id");
     localStorage.removeItem("super_admin_name");
-    navigate("/");
+    navigate("/", { replace: true });
   };
 
   // Handle Pincode Auto-Fill
@@ -177,27 +183,34 @@ function SuperAdminDashboardPage() {
   };
 
   const handlePhoneDigitChange = (setter) => (e) => {
-    const cleaned = e.target.value.replace(/\D/g, "").slice(0, 10);
-    setter(cleaned);
+    setter(sanitizePhoneDigits(e.target.value, 10));
   };
 
   const handleCreateInstitution = async (e) => {
     e.preventDefault();
     setMsg({ text: "", type: "" });
 
-    if (officialPhoneDigits.length !== 10) {
-      setMsg({
-        text: "Official Phone Number must be a valid 10-digit number.",
-        type: "error",
-      });
+    const emailErr = validateEmailStrict(email, "Official Email");
+    if (emailErr) {
+      setMsg({ text: emailErr, type: "error" });
       return;
     }
 
-    if (contactPhoneDigits.length !== 10) {
-      setMsg({
-        text: "Contact Person Phone Number must be a valid 10-digit number.",
-        type: "error",
-      });
+    const officialPhoneErr = validatePhoneDigits(officialPhoneDigits, "Official Phone Number", 10, 10);
+    if (officialPhoneErr) {
+      setMsg({ text: officialPhoneErr, type: "error" });
+      return;
+    }
+
+    const contactEmailErr = validateEmailStrict(contactEmail, "Contact Person Email");
+    if (contactEmailErr) {
+      setMsg({ text: contactEmailErr, type: "error" });
+      return;
+    }
+
+    const contactPhoneErr = validatePhoneDigits(contactPhoneDigits, "Contact Person Phone Number", 10, 10);
+    if (contactPhoneErr) {
+      setMsg({ text: contactPhoneErr, type: "error" });
       return;
     }
 
@@ -230,7 +243,7 @@ function SuperAdminDashboardPage() {
       const data = await res.json();
 
       if (!res.ok) {
-        throw new Error(data.detail || "Failed to create Institution");
+        throw new Error(extractApiErrorMessage(data, "Failed to create Institution"));
       }
 
       setMsg({
@@ -389,7 +402,8 @@ function SuperAdminDashboardPage() {
                       ))}
                     </select>
                     <input
-                      type="text"
+                      type="tel"
+                      maxLength={10}
                       placeholder="e.g. 9876543210"
                       value={officialPhoneDigits}
                       onChange={handlePhoneDigitChange(setOfficialPhoneDigits)}
@@ -514,7 +528,8 @@ function SuperAdminDashboardPage() {
                       ))}
                     </select>
                     <input
-                      type="text"
+                      type="tel"
+                      maxLength={10}
                       placeholder="e.g. 9810012345"
                       value={contactPhoneDigits}
                       onChange={handlePhoneDigitChange(setContactPhoneDigits)}

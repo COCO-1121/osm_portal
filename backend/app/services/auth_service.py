@@ -49,8 +49,21 @@ def login_user(db: Session, data: LoginRequest):
     else:
         print(f"  ❌ Step 2 (Institute ID): MISMATCH! Input '{institute_id_clean}' != DB '{user.institute_id}'", flush=True)
 
-    # Step 3: Check Contact
-    contact_match = (contact_clean == user.email) or (contact_clean == user.phone)
+    # Step 3: Check Contact (case-insensitive email or normalized phone digits)
+    input_digits = "".join(filter(str.isdigit, contact_clean))
+    db_digits = "".join(filter(str.isdigit, user.phone or ""))
+    email_match = bool(user.email) and (contact_clean.lower() == user.email.strip().lower())
+    phone_match = bool(user.phone) and (
+        contact_clean == user.phone.strip()
+        or (
+            bool(input_digits)
+            and (
+                input_digits == db_digits
+                or (len(input_digits) == 10 and len(db_digits) > 10 and db_digits.endswith(input_digits))
+            )
+        )
+    )
+    contact_match = email_match or phone_match
 
     if contact_match:
         print(f"  ✅ Step 3 (Contact): Match! Input '{contact_clean}' matches DB (Email: '{user.email}', Phone: '{user.phone}')", flush=True)

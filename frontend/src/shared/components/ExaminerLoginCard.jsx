@@ -2,6 +2,11 @@ import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import apiClient from "../../shared/services/apiClient";
 import {
+  validateEmailStrict,
+  sanitizePhoneDigits,
+  validatePhoneDigits,
+} from "../utils/validators";
+import {
   FaUser,
   FaBuilding,
   FaLock,
@@ -29,9 +34,13 @@ function ExaminerLoginCard() {
 
   const handleChange = (e) => {
     const { name, value } = e.target;
+    const nextValue =
+      name === "contact" && /^[\d\s\-()]+$/.test(value)
+        ? sanitizePhoneDigits(value, 10)
+        : value;
     setFormData({
       ...formData,
-      [name]: value,
+      [name]: nextValue,
     });
     if (errors[name]) {
       setErrors((prev) => ({
@@ -69,8 +78,21 @@ function ExaminerLoginCard() {
     if (!formData.dob.trim()) {
       newErrors.dob = "This field is required";
     }
-    if (!formData.contact.trim()) {
+    const trimmedContact = formData.contact.trim();
+    if (!trimmedContact) {
       newErrors.contact = "This field is required";
+    } else if (trimmedContact.includes("@")) {
+      const emailErr = validateEmailStrict(trimmedContact, "Email");
+      if (emailErr) {
+        newErrors.contact = emailErr;
+      }
+    } else if (/^[\d+\-\s()]+$/.test(trimmedContact)) {
+      const phoneErr = validatePhoneDigits(trimmedContact, "Phone Number", 10, 10);
+      if (phoneErr) {
+        newErrors.contact = phoneErr;
+      }
+    } else {
+      newErrors.contact = "Enter a valid 10-digit phone number or email address.";
     }
 
     if (Object.keys(newErrors).length > 0) {
@@ -268,7 +290,7 @@ function ExaminerLoginCard() {
             name="contact"
             value={formData.contact}
             onChange={handleChange}
-            placeholder="Enter phone number or email"
+            placeholder="Enter 10-digit phone or email"
             className="w-full outline-none text-sm"
           />
 

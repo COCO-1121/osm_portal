@@ -80,12 +80,13 @@ export default function Sidebar({ isOpen = true }) {
           localStorage.removeItem('examinerInstituteId');
           localStorage.removeItem('examinerName');
           localStorage.removeItem('examinerToken');
+          localStorage.removeItem('examiner_token');
           localStorage.removeItem('access_token');
           localStorage.removeItem('token');
           localStorage.removeItem('examiner_instructions_accepted');
           localStorage.removeItem('examiner_bank_details_updated');
           localStorage.removeItem('examiner_bank_details');
-          navigate('/');
+          navigate('/', { replace: true });
         }}
         className="px-6 py-4 cursor-pointer hover:bg-red-700 text-red-200 hover:text-white font-semibold transition mt-4"
       >

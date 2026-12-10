@@ -31,8 +31,9 @@ function UploaderDashboardPage() {
     const confirmed = window.confirm("Are you sure you want to logout?");
     if (confirmed) {
       localStorage.removeItem("uploader_token");
+      localStorage.removeItem("uploaderToken");
       localStorage.removeItem("uploader_id");
-      navigate("/");
+      navigate("/", { replace: true });
     }
   };
 

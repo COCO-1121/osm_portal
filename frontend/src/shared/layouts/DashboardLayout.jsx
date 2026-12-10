@@ -1,8 +1,14 @@
 import { useState, useEffect } from "react";
 import Navbar from "../components/Navbar";
 import Sidebar from "../components/Sidebar";
-import { Outlet, useLocation, useNavigate } from "react-router-dom";
+import { Navigate, Outlet, useLocation, useNavigate } from "react-router-dom";
 import "./DashboardLayout.css";
+
+const hasExaminerToken = () =>
+  Boolean(
+    localStorage.getItem("examinerToken")?.trim() ||
+    localStorage.getItem("examiner_token")?.trim()
+  );
 
 const checkBankDetailsComplete = () => {
   const isFlagged = localStorage.getItem("examiner_bank_details_updated");
@@ -22,18 +28,38 @@ const checkBankDetailsComplete = () => {
 
 export default function DashboardLayout() {
   const [isSidebarOpen, setIsSidebarOpen] = useState(true);
+  const [isAuthenticated, setIsAuthenticated] = useState(hasExaminerToken);
   const location = useLocation();
   const navigate = useNavigate();
+
+  useEffect(() => {
+    const verifyAuth = () => setIsAuthenticated(hasExaminerToken());
+    verifyAuth();
+    window.addEventListener("pageshow", verifyAuth);
+    window.addEventListener("popstate", verifyAuth);
+    window.addEventListener("focus", verifyAuth);
+    window.addEventListener("storage", verifyAuth);
+    return () => {
+      window.removeEventListener("pageshow", verifyAuth);
+      window.removeEventListener("popstate", verifyAuth);
+      window.removeEventListener("focus", verifyAuth);
+      window.removeEventListener("storage", verifyAuth);
+    };
+  }, [location.pathname]);
 
   const isInstructionsAccepted = localStorage.getItem("examiner_instructions_accepted") === "true";
   const isBankUpdated = checkBankDetailsComplete();
   const currentPath = location.pathname;
-  const isExaminerProtected = currentPath.startsWith("/examiner") && currentPath !== "/examiner/login";
+  const isExaminerProtected = currentPath !== "/examiner/login" && currentPath !== "/login";
 
   const needsInstructions = isExaminerProtected && !isInstructionsAccepted && currentPath !== "/examiner/instructions";
   const needsBankDetails = isExaminerProtected && isInstructionsAccepted && !isBankUpdated && currentPath !== "/examiner/bank-details" && currentPath !== "/examiner/instructions";
 
   useEffect(() => {
+    if (!isAuthenticated || !hasExaminerToken()) {
+      return;
+    }
+
     if (needsInstructions) {
       navigate("/examiner/instructions", { replace: true });
       return;
@@ -43,7 +69,11 @@ export default function DashboardLayout() {
       navigate("/examiner/bank-details", { replace: true });
       return;
     }
-  }, [needsInstructions, needsBankDetails, navigate]);
+  }, [isAuthenticated, needsInstructions, needsBankDetails, navigate]);
+
+  if (!isAuthenticated || !hasExaminerToken()) {
+    return <Navigate to="/examiner/login" replace state={{ from: location.pathname }} />;
+  }
 
   return (
     <div className="dashboard">

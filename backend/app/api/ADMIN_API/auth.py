@@ -75,8 +75,13 @@ def admin_login(
     else:
         print(f"  ❌ Step 3 (Institute ID): MISMATCH! Input '{institute_id_clean}' != DB '{user.institute_id}'", flush=True)
 
-    # Step 4: Check Phone Number
-    if user.phone == phone_clean:
+    # Step 4: Check Phone Number (exact or normalized digit match for 10-15 digits)
+    db_digits = "".join(filter(str.isdigit, user.phone or ""))
+    input_digits = "".join(filter(str.isdigit, phone_clean))
+    phone_matches = bool(user.phone) and (
+        user.phone.strip() == phone_clean or (bool(input_digits) and db_digits == input_digits)
+    )
+    if phone_matches:
         print(f"  ✅ Step 4 (Phone Number): Match! Input '{phone_clean}' == DB '{user.phone}'", flush=True)
     else:
         print(f"  ❌ Step 4 (Phone Number): MISMATCH! Input '{phone_clean}' != DB '{user.phone}'", flush=True)
@@ -91,14 +96,14 @@ def admin_login(
         print(f"  ❌ Step 5 (Password): MISMATCH! Provided password does not match stored hash.", flush=True)
 
     print("-" * 60, flush=True)
-    if role_name == "ADMIN" and user.institute_id == institute_id_clean and user.phone == phone_clean and pwd_match:
+    if role_name == "ADMIN" and user.institute_id == institute_id_clean and phone_matches and pwd_match:
         print("🎉 LOGIN RESULT: SUCCESSFUL ✅", flush=True)
         print("=" * 60 + "\n", flush=True)
     else:
         print("⛔ LOGIN RESULT: FAILED ❌", flush=True)
         print("=" * 60 + "\n", flush=True)
 
-    if user.phone != phone_clean:
+    if not phone_matches:
         raise HTTPException(
             status_code=401,
             detail="Invalid Phone Number."

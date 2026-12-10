@@ -1,6 +1,11 @@
 import { useState } from "react";
 import { FaTimes, FaEye, FaEyeSlash } from "react-icons/fa";
 import { createExaminer } from "../services/examinerService.jsx";
+import {
+  validateEmailStrict,
+  sanitizePhoneDigits,
+  validatePhoneDigits,
+} from "../../shared/utils/validators";
 
 function CreateExaminerModal({ onClose, onSuccess }) {
   const [showPassword, setShowPassword] = useState(false);
@@ -17,9 +22,10 @@ function CreateExaminerModal({ onClose, onSuccess }) {
   const [errors, setErrors] = useState({});
 
   const updateField = (field, value) => {
+    const nextValue = field === "phone" ? sanitizePhoneDigits(value, 10) : value;
     setForm((prev) => ({
       ...prev,
-      [field]: value,
+      [field]: nextValue,
     }));
   };
 
@@ -36,15 +42,11 @@ function CreateExaminerModal({ onClose, onSuccess }) {
     if (!form.user_id.trim()) e.user_id = "Login ID is required.";
     if (!form.name.trim()) e.name = "Name is required.";
 
-    if (!form.email.trim()) {
-      e.email = "Email is required.";
-    } else if (!/\S+@\S+\.\S+/.test(form.email)) {
-      e.email = "Invalid email address.";
-    }
+    const emailErr = validateEmailStrict(form.email, "Email");
+    if (emailErr) e.email = emailErr;
 
-    if (!form.phone.trim()) {
-      e.phone = "Phone number is required.";
-    }
+    const phoneErr = validatePhoneDigits(form.phone, "Phone Number", 10, 10);
+    if (phoneErr) e.phone = phoneErr;
 
     if (!form.dob.trim()) {
       e.dob = "Date of Birth is required.";
@@ -160,6 +162,7 @@ function CreateExaminerModal({ onClose, onSuccess }) {
                         : "password"
                       : item.type
                   }
+                  maxLength={item.field === "phone" ? 10 : undefined}
                   autoComplete={item.type === "password" ? "new-password" : "off"}
                   value={form[item.field]}
                   onChange={(e) =>

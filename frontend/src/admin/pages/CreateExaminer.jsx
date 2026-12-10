@@ -2,6 +2,11 @@ import { useState } from "react";
 import { FaEye, FaEyeSlash } from "react-icons/fa";
 import AdminLayout from "../../shared/layouts/AdminLayout";
 import { createExaminer } from "../services/examinerService.jsx";
+import {
+  validateEmailStrict,
+  sanitizePhoneDigits,
+  validatePhoneDigits,
+} from "../../shared/utils/validators";
 
 const initialForm = {
   user_id: "",
@@ -22,9 +27,10 @@ function CreateExaminer() {
   const [showSuccessDialog, setShowSuccessDialog] = useState(false);
 
   const updateField = (field, value) => {
+    const nextValue = field === "phone" ? sanitizePhoneDigits(value, 10) : value;
     setForm((prev) => ({
       ...prev,
-      [field]: value,
+      [field]: nextValue,
     }));
     if (errors[field]) {
       setErrors((prev) => ({ ...prev, [field]: "" }));
@@ -42,14 +48,10 @@ function CreateExaminer() {
     const e = {};
     if (!form.user_id.trim()) e.user_id = "Login User ID is required.";
     if (!form.name.trim()) e.name = "Full Name is required.";
-    if (!form.email.trim()) {
-      e.email = "Email is required.";
-    } else if (!/\S+@\S+\.\S+/.test(form.email)) {
-      e.email = "Invalid email address.";
-    }
-    if (!form.phone.trim()) {
-      e.phone = "Phone number is required.";
-    }
+    const emailErr = validateEmailStrict(form.email, "Email");
+    if (emailErr) e.email = emailErr;
+    const phoneErr = validatePhoneDigits(form.phone, "Phone Number", 10, 10);
+    if (phoneErr) e.phone = phoneErr;
     if (!form.dob.trim()) {
       e.dob = "Date of Birth is required.";
     }
@@ -174,7 +176,8 @@ function CreateExaminer() {
                   Phone Number <span className="text-red-500">*</span>
                 </label>
                 <input
-                  type="text"
+                  type="tel"
+                  maxLength={10}
                   value={form.phone}
                   onChange={(e) => updateField("phone", e.target.value)}
                   placeholder="10-digit mobile number"

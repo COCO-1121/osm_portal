@@ -2,6 +2,7 @@ import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import "./BankDetails.css";
 import Footer from "../components/Footer";
+import { validateEmailStrict, sanitizePhoneDigits, validatePhoneDigits } from "../../shared/utils/validators";
 import {
   FaUser,
   FaUserCircle,
@@ -78,9 +79,10 @@ function BankDetails() {
 
   const handleChange = (e) => {
     const { name, value } = e.target;
+    const nextValue = name === "mobile" ? sanitizePhoneDigits(value, 10) : value;
     setFormData(prev => ({
       ...prev,
-      [name]: value
+      [name]: nextValue
     }));
 
     if (name === "ifsc") {
@@ -128,6 +130,16 @@ function BankDetails() {
         newErrors[key] = "This field is required.";
       }
     });
+
+    if (!newErrors.mobile) {
+      const mobileErr = validatePhoneDigits(formData.mobile, "Mobile Number", 10, 10);
+      if (mobileErr) newErrors.mobile = mobileErr;
+    }
+
+    if (!newErrors.email) {
+      const emailErr = validateEmailStrict(formData.email, "Email Address");
+      if (emailErr) newErrors.email = emailErr;
+    }
 
     if (Object.keys(newErrors).length > 0) {
       setErrors(newErrors);
@@ -211,9 +223,11 @@ function BankDetails() {
               <FaPhone />
               <input 
                 name="mobile"
+                type="tel"
+                maxLength={10}
                 value={formData.mobile}
                 onChange={handleChange}
-                placeholder="Enter Mobile Number" 
+                placeholder="Enter 10-digit Mobile Number" 
               />
             </div>
             {errors.mobile && <div className="error-text"><FaTimesCircle /> {errors.mobile}</div>}

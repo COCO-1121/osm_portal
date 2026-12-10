@@ -231,20 +231,22 @@ def startup_event():
     except Exception as e:
         logger.error(f"Failed to create database tables: {str(e)}")
 
-    # Ensure dob column exists in users table across engines
+    # Ensure dob and widened phone columns exist in users table across engines
     for eng in [admin_engine, examiner_engine, uploader_engine]:
         try:
             with eng.connect() as conn:
                 conn.execute(text("ALTER TABLE users ADD COLUMN IF NOT EXISTS dob VARCHAR(20);"))
+                conn.execute(text("ALTER TABLE users ALTER COLUMN phone TYPE VARCHAR(30);"))
                 conn.commit()
         except Exception as e:
-            logger.warning(f"Failed auto-migrate dob column: {e}")
+            logger.warning(f"Failed auto-migrate users columns: {e}")
 
     # Auto-migrate columns in institutions table across engines
     institution_migration_sqls = [
         "ALTER TABLE institutions ADD COLUMN IF NOT EXISTS institution_type VARCHAR(50) DEFAULT 'University';",
         "ALTER TABLE institutions ADD COLUMN IF NOT EXISTS email VARCHAR(255);",
         "ALTER TABLE institutions ADD COLUMN IF NOT EXISTS phone VARCHAR(50);",
+        "ALTER TABLE institutions ALTER COLUMN phone TYPE VARCHAR(50);",
         "ALTER TABLE institutions ADD COLUMN IF NOT EXISTS address VARCHAR(255) DEFAULT 'Main Campus Address';",
         "ALTER TABLE institutions ADD COLUMN IF NOT EXISTS city VARCHAR(100) DEFAULT 'Central City';",
         "ALTER TABLE institutions ADD COLUMN IF NOT EXISTS state VARCHAR(100) DEFAULT 'State';",
@@ -252,6 +254,7 @@ def startup_event():
         "ALTER TABLE institutions ADD COLUMN IF NOT EXISTS contact_person_name VARCHAR(150) DEFAULT 'Registrar';",
         "ALTER TABLE institutions ADD COLUMN IF NOT EXISTS contact_person_email VARCHAR(255) DEFAULT 'contact@osm.test';",
         "ALTER TABLE institutions ADD COLUMN IF NOT EXISTS contact_person_phone VARCHAR(50) DEFAULT '9876543210';",
+        "ALTER TABLE institutions ALTER COLUMN contact_person_phone TYPE VARCHAR(50);",
         "ALTER TABLE institutions ADD COLUMN IF NOT EXISTS password_hash VARCHAR(255);",
         "ALTER TABLE institutions ADD COLUMN IF NOT EXISTS status VARCHAR(20) DEFAULT 'Active';",
         "ALTER TABLE institutions ADD COLUMN IF NOT EXISTS is_active BOOLEAN DEFAULT TRUE;",
