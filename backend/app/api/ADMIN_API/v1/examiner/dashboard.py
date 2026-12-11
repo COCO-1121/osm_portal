@@ -7,7 +7,15 @@ from app.models.uploader.scanned_document import ScannedDocument
 router = APIRouter(prefix="/api/v1/examiner/dashboard", tags=["Examiner Dashboard"])
 
 
-from datetime import date
+from datetime import date, datetime, timezone
+
+
+def _to_naive_utc(dt: datetime | None) -> datetime:
+    if dt is None:
+        return datetime.min
+    if dt.tzinfo is not None:
+        return dt.astimezone(timezone.utc).replace(tzinfo=None)
+    return dt
 from app.db.session import get_uploader_db
 from app.models.user import User
 
@@ -120,6 +128,13 @@ def get_assigned_copies(
         bcode = c.barcode or f"OSM-{c.id}"
         seen_barcodes.add(bcode)
         is_returned = bcode in returned_scripts_by_barcode
+        doc_ts = _to_naive_utc(c.upload_time or c.updated_at or c.created_at)
+        if is_returned:
+            script = returned_scripts_by_barcode[bcode]
+            script_ts = _to_naive_utc(script.updated_at or script.created_at)
+            action_ts = max(doc_ts, script_ts)
+        else:
+            action_ts = doc_ts
         formatted_copies.append({
             "id": c.id,
             "docId": c.id,
@@ -127,21 +142,28 @@ def get_assigned_copies(
             "original_filename": c.original_filename,
             "subject": getattr(c, "original_filename", "PHYSICS (048)"),
             "status": "Returned to Examiner" if is_returned else c.status,
-            "upload_time": c.upload_time.isoformat() if c.upload_time else None
+            "upload_time": c.upload_time.isoformat() if c.upload_time else None,
+            "_sort_ts": action_ts,
         })
 
     # Include any Admin-returned AnswerScripts not present in Uploader ScannedDocument
     for bcode, script in returned_scripts_by_barcode.items():
         if bcode not in seen_barcodes:
-            formatted_copies.insert(0, {
+            action_ts = _to_naive_utc(script.updated_at or script.created_at)
+            formatted_copies.append({
                 "id": str(script.id),
                 "docId": None,
                 "barcode": bcode,
                 "original_filename": script.subject or f"{bcode}.pdf",
                 "subject": script.subject or "Theory Examination",
                 "status": "Returned to Examiner",
-                "upload_time": None,
+                "upload_time": script.updated_at.isoformat() if script.updated_at else (script.created_at.isoformat() if script.created_at else None),
+                "_sort_ts": action_ts,
             })
+
+    formatted_copies.sort(key=lambda x: x["_sort_ts"], reverse=True)
+    for item in formatted_copies:
+        item.pop("_sort_ts", None)
 
     return {
         "copies": formatted_copies,

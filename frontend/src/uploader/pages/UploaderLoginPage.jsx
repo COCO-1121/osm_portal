@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import Navbar from "../../shared/components/Navbar";
 import Footer from "../../shared/components/Footer";
@@ -19,6 +19,12 @@ import {
 
 const UPLOADER_SAVED_KEY = "osm_saved_uploader_logins";
 
+const clearUploaderSession = () => {
+  localStorage.removeItem("uploader_token");
+  localStorage.removeItem("uploaderToken");
+  localStorage.removeItem("uploader_id");
+};
+
 function UploaderLoginPage() {
   const navigate = useNavigate();
   const [userId, setUserId] = useState("");
@@ -29,6 +35,12 @@ function UploaderLoginPage() {
   const [isLoading, setIsLoading] = useState(false);
   const [savedLogins, setSavedLogins] = useState(() => getSavedLogins(UPLOADER_SAVED_KEY));
   const [showSaved, setShowSaved] = useState(false);
+
+  useEffect(() => {
+    clearUploaderSession();
+    window.addEventListener("pageshow", clearUploaderSession);
+    return () => window.removeEventListener("pageshow", clearUploaderSession);
+  }, []);
 
   const handleClear = () => {
     setUserId("");

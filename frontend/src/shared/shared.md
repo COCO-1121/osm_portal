@@ -346,3 +346,51 @@ This document tracks all changes made to primary entry-point files and secondary
   - **Strict 10-Digit Phone Numbers**: Enforced exact 10-digit numeric clamping (`sanitizePhoneDigits(..., 10)`, `maxLength={10}`) and submit validation (`validatePhoneDigits(..., 10, 10)`) across `UploaderLoginPage.jsx`, `AdminLoginCard.jsx`, `ExaminerLoginCard.jsx` (when contact is a phone number), `BankDetails.jsx` (including importing `sanitizePhoneDigits`), `SuperAdminDashboardPage.jsx`, `InstitutionDashboardPage.jsx`, `CreateExaminer.jsx`, `CreateExaminerModal.jsx`, `EditExaminerModal.jsx`, `backend/app/schemas/institution.py`, and `backend/app/schemas/examiner.py`; updated `auth_service.py` to match 10-digit examiner phone logins against DB records with country prefixes.
   - **Strict Email Validation & Matching**: Added `validateEmailStrict` (`validators.js`) and backend `@field_validator` rules in `schemas/institution.py` and `schemas/examiner.py` rejecting malformed emails (e.g., missing TLD, consecutive dots, whitespace), enforced strict email validation across `SuperAdminDashboardPage.jsx`, `ExaminerLoginCard.jsx`, `BankDetails.jsx`, `CreateExaminer.jsx`, `CreateExaminerModal.jsx`, and `EditExaminerModal.jsx`, and made Examiner email matching case-insensitive in `auth_service.py`.
   - **Browser Arrow / Unauthenticated Route Protection**: Added bfcache-aware `PortalProtectedRoute.jsx` (handling `pageshow`, `popstate`, `focus`, and `storage`) guarding `/super-admin/dashboard`, `/institution/dashboard`, `/uploader/*`, `/examiner/evaluation/*`, `/rejected-queue`, `AdminProtectedRoute.jsx`, and `DashboardLayout.jsx` (`examinerToken`/`examiner_token`), and ensured Logout clears all portal tokens with `{ replace: true }` so switching pages via browser Back/Forward arrows never opens protected screens without login.
+
+### [2026-12-11] Examiner Portal Datewise Descending Ordering (Latest First)
+- **Target Files**: `backend/app/api/ADMIN_API/v1/examiner/examiner_reports.py`, `backend/app/api/ADMIN_API/v1/examiner/dashboard.py`, `backend/app/api/ADMIN_API/v1/examiner/rejections.py`, `frontend/src/examiner/pages/DayWiseReport.jsx`, `frontend/src/examiner/pages/ExaminerSubjectPage.jsx`
+- **Reason**: Examiner portal lists (Day Wise Report, Evaluator Script Report, Subject Assignment / Assigned Copies, and Rejected Scripts) were not ordered datewise descending, causing older actions to appear above newer ones; additionally, `ExaminerSubjectPage.jsx` rendered a duplicate `<Navbar />`.
+- **Changes Applied**:
+  - `examiner_reports.py`: Sorted `/day-wise-report` rows by latest document timestamp descending before assigning `id` (`Sl.`), and sorted `/evaluator-report` by `(upload_time, id)` descending.
+  - `DayWiseReport.jsx`: Updated fallback `localStorage` report sorting to parse `dd-mm-yyyy` dates descending and re-number `id` sequentially.
+  - `dashboard.py`: Normalized UTC timestamps in `/assigned-copies` and sorted all assigned and Admin-returned scripts by latest action timestamp (`upload_time` / `updated_at` / `created_at`) descending.
+  - `rejections.py`: Normalized UTC timestamps across `UFMCase`, `ScriptRejection`, `AdminReviewAction`, and direct `AnswerScript` records in `/rejected-scripts` (`/rejected-queue`), sorting the combined list by latest action timestamp descending so the most recent action appears at the top.
+  - `ExaminerSubjectPage.jsx`: Removed duplicate `<Navbar />` component and its unused import (already provided by `DashboardLayout`).
+
+### [2026-12-11] Examiner Top-Right Profile Icon & Details Dialog
+- **Target Files**: `backend/app/api/ADMIN_API/v1/examiner/examiner_reports.py`, `frontend/src/shared/components/Navbar.jsx`, `frontend/src/shared/layouts/DashboardLayout.jsx`
+- **Reason**: Provide an interactive profile icon at the top-right corner of all Examiner portal pages that opens a dialog displaying all non-sensitive examiner details (excluding password).
+- **Changes Applied**:
+  - `examiner_reports.py`: Extended `GET /api/v1/examiner/me/assignment` to return `email`, `phone`, `dob`, `role`, `is_active`, and `created_at` alongside `examiner_id`, `name`, `institute_id`, `session`, and `assigned_subject` (excluding `password_hash`).
+  - `DashboardLayout.jsx` & `Navbar.jsx`: Added a top-right profile icon (`FaUserCircle`) in `Navbar` for Examiner pages that opens a modal dialog showing account and submitted banking details, with Escape/backdrop/Close dismissal.
+
+### [2026-12-11] Examiner Profile DB Cross-Check Verification in Banking Page
+- **Target Files**: `backend/app/api/ADMIN_API/v1/examiner/examiner_reports.py`, `frontend/src/examiner/pages/BankDetails.jsx`
+- **Reason**: Prevent examiners from proceeding past Evaluator Profile & Bank Details with mismatched User ID, Evaluator Name, Mobile Number, or Email Address.
+- **Changes Applied**:
+  - `examiner_reports.py`: Added `POST /api/v1/examiner/me/verify-profile` to cross-check `examiner_id`, `name`, `phone` (normalized last-10-digits), and `email` against the logged-in examiner's database record, returning HTTP 422 with field-specific error messages on any mismatch.
+  - `BankDetails.jsx`: Updated `handleUpdate` to call `/examiner/me/verify-profile` before saving/navigating, flagging each mismatched input with its specific error message and blocking submission on verification failure.
+
+### [2026-12-11] First-Login-Only Mandatory Bank Details Persistence
+- **Target Files**: `backend/app/models/user.py`, `backend/app/main.py`, `backend/app/api/ADMIN_API/v1/examiner/auth.py`, `backend/app/api/ADMIN_API/v1/examiner/examiner_reports.py`, `frontend/src/examiner/components/ExaminerLoginCard.jsx`, `frontend/src/examiner/pages/InstructionPage.jsx`, `frontend/src/examiner/pages/BankDetails.jsx`, `frontend/src/examiner/pages/ExaminerSubjectPage.jsx`, `frontend/src/shared/layouts/DashboardLayout.jsx`, `frontend/src/shared/components/Sidebar.jsx`
+- **Reason**: Enforce bank details entry only on the examiner's first login and keep it optional on all subsequent logins while allowing voluntary updates anytime.
+- **Changes Applied**:
+  - `user.py` & `main.py`: Added `bank_details_completed` (`BOOLEAN NOT NULL DEFAULT FALSE`) and `bank_details` (`TEXT`) columns to `User` with startup auto-migration across all DB engines.
+  - `auth.py` & `examiner_reports.py`: Returned `bank_details_completed` and `bank_details` in `/examiner/auth/login` and `/examiner/me/assignment`; added `POST /examiner/me/bank-details` to verify profile fields against DB and persist `bank_details_completed = True` + `bank_details` in both Examiner and Admin DBs.
+  - `ExaminerLoginCard.jsx`, `InstructionPage.jsx`, `BankDetails.jsx`, `DashboardLayout.jsx`, `Sidebar.jsx`, `ExaminerSubjectPage.jsx`: Restored `bank_details_completed` from login response, stopped clearing bank details when opening Instructions or Banking, prefilled saved bank details for voluntary updates, and routed subsequent logins directly to `/examiner/subjects` after Instructions without forcing Bank Details.
+
+### [2026-12-11] Examiner Login Field-Specific Error Flagging
+- **Target Files**: `backend/app/services/auth_service.py`, `backend/app/api/ADMIN_API/v1/examiner/auth.py`, `frontend/src/shared/components/ExaminerLoginCard.jsx`, `frontend/src/examiner/components/ExaminerLoginCard.jsx`
+- **Reason**: Examiner login previously returned a generic `"Invalid Login Details"` message regardless of which field was incorrect.
+- **Changes Applied**:
+  - `auth_service.py` & `auth.py`: Added `authenticate_examiner` returning field-specific error messages (`userId`, `instituteId`, `contact`, `dob`, `password`) and returned them under `detail.errors` from `POST /api/v1/examiner/auth/login`.
+  - `shared/components/ExaminerLoginCard.jsx` & `examiner/components/ExaminerLoginCard.jsx`: Mapped `detail.errors` directly onto the corresponding input fields with specific messages instead of showing a generic login error, and synced `bank_details_completed` on login in `shared/components/ExaminerLoginCard.jsx`.
+  - `ExaminerLoginPage.jsx` & `Navbar.jsx`: Replaced `items-center` on the scrollable `<main>` container with `my-auto` on the card wrapper and added `shrink-0` to `<nav>` so the `Examiner Portal` heading never clips under the navbar when errors expand the card.
+  - `auth_service.py` & `shared/components/ExaminerLoginCard.jsx`: Checked `instituteId` and `contact` even when `userId` is not found and merged client-side format errors with backend DB errors so all invalid fields are flagged simultaneously.
+
+### [2026-12-12] Browser Back/Forward Route Protection Across All Portals
+- **Target Files**: `frontend/src/shared/components/PortalProtectedRoute.jsx`, `frontend/src/shared/layouts/DashboardLayout.jsx`, `frontend/src/shared/pages/SuperAdminLoginPage.jsx`, `frontend/src/shared/pages/InstitutionLoginPage.jsx`, `frontend/src/uploader/pages/UploaderLoginPage.jsx`, `frontend/src/examiner/pages/ExaminerLoginPage.jsx`
+- **Reason**: Navigating via browser Back/Forward arrows could re-open protected portal pages if a login screen was revisited or a stale/expired token remained in `localStorage`.
+- **Changes Applied**:
+  - `PortalProtectedRoute.jsx` & `DashboardLayout.jsx`: Added JWT expiration (`exp`) validation and stale token cleanup on every route change, `popstate`, `pageshow`, `focus`, and `storage` event.
+  - `SuperAdminLoginPage.jsx`, `InstitutionLoginPage.jsx`, `UploaderLoginPage.jsx`, `ExaminerLoginPage.jsx`: Cleared each portal's active session keys on mount and `pageshow` so navigating Forward from a login screen never opens protected routes without re-authenticating.

@@ -65,7 +65,13 @@ function DayWiseReport() {
           total: value.total ?? Math.max(1, comp + rej + ufm)
         };
       });
-      reportData.reverse();
+      const parseDdMmYyyy = (str) => {
+        if (!str || !str.includes('-')) return 0;
+        const [dd, mm, yyyy] = str.split('-').map(Number);
+        return new Date(yyyy || 0, (mm || 1) - 1, dd || 1).getTime();
+      };
+      reportData.sort((a, b) => parseDdMmYyyy(b.date) - parseDdMmYyyy(a.date));
+      reportData.forEach((item, idx) => { item.id = idx + 1; });
       setReport(reportData);
     }
 

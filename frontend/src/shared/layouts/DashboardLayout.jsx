@@ -4,27 +4,33 @@ import Sidebar from "../components/Sidebar";
 import { Navigate, Outlet, useLocation, useNavigate } from "react-router-dom";
 import "./DashboardLayout.css";
 
-const hasExaminerToken = () =>
-  Boolean(
-    localStorage.getItem("examinerToken")?.trim() ||
-    localStorage.getItem("examiner_token")?.trim()
-  );
-
-const checkBankDetailsComplete = () => {
-  const isFlagged = localStorage.getItem("examiner_bank_details_updated");
-  const storedData = localStorage.getItem("examiner_bank_details");
-  if (isFlagged !== "true" || !storedData) return false;
+const isJwtExpired = (token) => {
   try {
-    const parsed = JSON.parse(storedData);
-    const required = [
-      'examinerId', 'evaluatorName', 'mobile', 'email', 'bankNameAsPerAccount',
-      'accountNumber', 'confirmAccountNumber', 'ifsc', 'bankName', 'branch', 'bankAddress'
-    ];
-    return required.every(key => parsed[key] && parsed[key].toString().trim() !== "");
-  } catch (e) {
-    return false;
+    const parts = token.split(".");
+    if (parts.length !== 3) return true;
+    const base64 = parts[1].replace(/-/g, "+").replace(/_/g, "/");
+    const padded = base64 + "=".repeat((4 - (base64.length % 4)) % 4);
+    const payload = JSON.parse(atob(padded));
+    return Boolean(payload?.exp && payload.exp * 1000 <= Date.now());
+  } catch {
+    return true;
   }
 };
+
+const hasExaminerToken = () => {
+  const token =
+    localStorage.getItem("examinerToken")?.trim() ||
+    localStorage.getItem("examiner_token")?.trim();
+  if (!token || isJwtExpired(token)) {
+    localStorage.removeItem("examinerToken");
+    localStorage.removeItem("examiner_token");
+    return false;
+  }
+  return true;
+};
+
+const checkBankDetailsComplete = () =>
+  localStorage.getItem("examiner_bank_details_updated") === "true";
 
 export default function DashboardLayout() {
   const [isSidebarOpen, setIsSidebarOpen] = useState(true);
@@ -78,7 +84,7 @@ export default function DashboardLayout() {
   return (
     <div className="dashboard">
 
-      <Navbar toggleSidebar={() => setIsSidebarOpen(!isSidebarOpen)} />
+      <Navbar toggleSidebar={() => setIsSidebarOpen(!isSidebarOpen)} showExaminerProfile />
 
       <div className="dashboard-body">
 

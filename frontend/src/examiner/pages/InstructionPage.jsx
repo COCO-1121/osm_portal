@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { Monitor, ShieldCheck, AlertTriangle, BookOpen, CheckCircle } from "lucide-react";
 import Footer from "../../shared/components/Footer";
@@ -8,12 +8,6 @@ export default function InstructionPage() {
   const [isAccepted, setIsAccepted] = useState(false);
   const [errorMsg, setErrorMsg] = useState("");
 
-  // Clear bank details completion flag when instructions are opened
-  useEffect(() => {
-    localStorage.removeItem("examiner_bank_details_updated");
-    localStorage.removeItem("examiner_bank_details");
-  }, []);
-
   const handleContinue = () => {
     if (!isAccepted) {
       setErrorMsg("Please check the box to confirm you have read and understood all instructions.");
@@ -21,7 +15,11 @@ export default function InstructionPage() {
     }
     setErrorMsg("");
     localStorage.setItem("examiner_instructions_accepted", "true");
-    navigate('/examiner/bank-details');
+    if (localStorage.getItem("examiner_bank_details_updated") === "true") {
+      navigate('/examiner/subjects');
+    } else {
+      navigate('/examiner/bank-details');
+    }
   };
 
   return (

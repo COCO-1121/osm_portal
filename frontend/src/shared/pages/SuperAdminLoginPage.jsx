@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { FaUserCog, FaKey, FaUser, FaEye, FaEyeSlash, FaInfoCircle } from "react-icons/fa";
 import Navbar from "../components/Navbar";
@@ -12,6 +12,12 @@ import "./SuperAdminDashboard.css";
 
 const SUPER_ADMIN_SAVED_KEY = "osm_saved_super_admin_logins";
 
+const clearSuperAdminSession = () => {
+  localStorage.removeItem("super_admin_token");
+  localStorage.removeItem("super_admin_user_id");
+  localStorage.removeItem("super_admin_name");
+};
+
 function SuperAdminLoginPage() {
   const navigate = useNavigate();
   const [userId, setUserId] = useState("");
@@ -21,6 +27,12 @@ function SuperAdminLoginPage() {
   const [loading, setLoading] = useState(false);
   const [savedLogins, setSavedLogins] = useState(() => getSavedLogins(SUPER_ADMIN_SAVED_KEY));
   const [showSaved, setShowSaved] = useState(false);
+
+  useEffect(() => {
+    clearSuperAdminSession();
+    window.addEventListener("pageshow", clearSuperAdminSession);
+    return () => window.removeEventListener("pageshow", clearSuperAdminSession);
+  }, []);
 
   const handleClear = () => {
     setUserId("");

@@ -15,6 +15,14 @@ from app.dependencies.auth import get_current_examiner
 
 logger = logging.getLogger(__name__)
 
+
+def _to_naive_utc(dt: datetime | None) -> datetime:
+    if dt is None:
+        return datetime.min
+    if dt.tzinfo is not None:
+        return dt.astimezone(timezone.utc).replace(tzinfo=None)
+    return dt
+
 router = APIRouter(
     prefix="/examiner",
     tags=["Examiner Rejections"],
@@ -201,6 +209,7 @@ def get_examiner_returned_scripts(
             else (ufm.system_message or "Returned by Admin for re-evaluation")
         )
 
+        action_dt = ufm.reviewed_at or ufm.reported_at or script.updated_at or script.created_at
         returned_map[barcode] = {
             "id": str(script.id),
             "rejectionId": str(ufm.id),
@@ -216,10 +225,11 @@ def get_examiner_returned_scripts(
             "status": "Returned to Examiner",
             "displayStatus": "Returned to Examiner",
             "file_url": f"/api/v1/admin/ufm-cases/{ufm.id}/preview",
-            "rejected_at": ufm.reviewed_at.isoformat() if ufm.reviewed_at else (ufm.reported_at.isoformat() if ufm.reported_at else None),
+            "rejected_at": action_dt.isoformat() if action_dt else None,
             "type": "UFM",
             "assigned_examiner_id": str(script.assigned_examiner_id) if script.assigned_examiner_id else None,
             "reported_by_examiner_id": str(ufm.reported_by_examiner_id) if ufm.reported_by_examiner_id else None,
+            "_sort_ts": _to_naive_utc(action_dt),
         }
 
     # 2. Fetch returned Script Rejections
@@ -256,11 +266,19 @@ def get_examiner_returned_scripts(
             else "Returned by Admin for re-evaluation"
         )
 
+        review_dt = review.reviewed_at if (review and review.reviewed_at) else None
+        action_dt = review_dt or rej.rejected_at or script.updated_at or script.created_at
+        action_ts = _to_naive_utc(action_dt)
+
         if barcode in returned_map:
             existing = returned_map[barcode]
             if existing["adminRemarks"] in ["Returned by Admin for re-evaluation", "UFM NOT FOUND. Continue Evaluation"] and admin_note != "Returned by Admin for re-evaluation":
                 existing["adminRemarks"] = admin_note
                 existing["admin_remarks"] = admin_note
+            if action_ts > existing.get("_sort_ts", datetime.min):
+                existing["_sort_ts"] = action_ts
+                if action_dt:
+                    existing["rejected_at"] = action_dt.isoformat()
         else:
             returned_map[barcode] = {
                 "id": str(script.id),
@@ -277,20 +295,23 @@ def get_examiner_returned_scripts(
                 "status": "Returned to Examiner",
                 "displayStatus": "Returned to Examiner",
                 "file_url": f"/api/v1/admin/rejected-scripts/{rej.id}/preview",
-                "rejected_at": rej.rejected_at.isoformat() if rej.rejected_at else None,
+                "rejected_at": action_dt.isoformat() if action_dt else None,
                 "type": "REJECTION",
                 "assigned_examiner_id": str(script.assigned_examiner_id) if script.assigned_examiner_id else None,
                 "reported_by_examiner_id": str(rej.rejected_by_examiner_id) if rej.rejected_by_examiner_id else None,
+                "_sort_ts": action_ts,
             }
 
     # 3. Direct AnswerScripts with RETURNED_TO_EXAMINER
     direct_scripts = (
         db.query(AnswerScript)
         .filter(AnswerScript.status == "RETURNED_TO_EXAMINER")
+        .order_by(AnswerScript.updated_at.desc(), AnswerScript.created_at.desc())
         .all()
     )
     for script in direct_scripts:
         if script.barcode not in returned_map:
+            action_dt = script.updated_at or script.created_at
             returned_map[script.barcode] = {
                 "id": str(script.id),
                 "rejectionId": str(script.id),
@@ -306,10 +327,11 @@ def get_examiner_returned_scripts(
                 "status": "Returned to Examiner",
                 "displayStatus": "Returned to Examiner",
                 "file_url": f"/api/v1/uploader/scanned-documents/by-barcode/{script.barcode}/preview",
-                "rejected_at": None,
+                "rejected_at": action_dt.isoformat() if action_dt else None,
                 "type": "GENERAL",
                 "assigned_examiner_id": str(script.assigned_examiner_id) if script.assigned_examiner_id else None,
                 "reported_by_examiner_id": None,
+                "_sort_ts": _to_naive_utc(action_dt),
             }
 
     examiner_id_str = str(examiner.id) if hasattr(examiner, "id") else None
@@ -335,5 +357,9 @@ def get_examiner_returned_scripts(
         else:
             others.append(item)
 
-    # Return all returned scripts in the queue with directly assigned scripts sorted first
-    return assigned_to_me + others
+    # Return all returned scripts sorted datewise descending (latest action first)
+    combined = assigned_to_me + others
+    combined.sort(key=lambda x: x.get("_sort_ts") or datetime.min, reverse=True)
+    for item in combined:
+        item.pop("_sort_ts", None)
+    return combined

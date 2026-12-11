@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { FaBuilding, FaKey, FaEye, FaEyeSlash, FaInfoCircle } from "react-icons/fa";
 import Navbar from "../components/Navbar";
@@ -12,6 +12,12 @@ import "./InstitutionDashboard.css";
 
 const INSTITUTION_SAVED_KEY = "osm_saved_institution_logins";
 
+const clearInstitutionSession = () => {
+  localStorage.removeItem("institution_token");
+  localStorage.removeItem("institute_id");
+  localStorage.removeItem("institution_name");
+};
+
 function InstitutionLoginPage() {
   const navigate = useNavigate();
   const [instituteId, setInstituteId] = useState("");
@@ -21,6 +27,12 @@ function InstitutionLoginPage() {
   const [loading, setLoading] = useState(false);
   const [savedLogins, setSavedLogins] = useState(() => getSavedLogins(INSTITUTION_SAVED_KEY));
   const [showSaved, setShowSaved] = useState(false);
+
+  useEffect(() => {
+    clearInstitutionSession();
+    window.addEventListener("pageshow", clearInstitutionSession);
+    return () => window.removeEventListener("pageshow", clearInstitutionSession);
+  }, []);
 
   const handleClear = () => {
     setInstituteId("");

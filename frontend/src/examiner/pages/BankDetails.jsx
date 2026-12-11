@@ -2,6 +2,7 @@ import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import "./BankDetails.css";
 import Footer from "../components/Footer";
+import apiClient from "../../shared/services/apiClient";
 import { validateEmailStrict, sanitizePhoneDigits, validatePhoneDigits } from "../../shared/utils/validators";
 import {
   FaUser,
@@ -39,28 +40,42 @@ function BankDetails() {
     if (storedUserId) {
       setUserId(storedUserId);
     }
-    // Require re-entering all Evaluator Profile & Bank Details whenever Banking is opened
-    localStorage.removeItem("examiner_bank_details_updated");
-    localStorage.removeItem("examiner_bank_details");
-    setFormData({
-      examinerId: "",
-      evaluatorName: "",
-      mobile: "",
-      email: "",
-      bankNameAsPerAccount: "",
-      accountNumber: "",
-      confirmAccountNumber: "",
-      ifsc: "",
-      bankName: "",
-      branch: "",
-      bankAddress: "",
-    });
-    setIfscVerified(false);
-    setErrors({});
+
+    const applySavedBankDetails = (saved) => {
+      if (!saved || typeof saved !== "object") return;
+      setFormData(prev => ({
+        ...prev,
+        ...saved,
+      }));
+    };
+
+    try {
+      const storedBank = localStorage.getItem("examiner_bank_details");
+      if (storedBank) {
+        applySavedBankDetails(JSON.parse(storedBank));
+      }
+    } catch {
+      // Ignore malformed localStorage
+    }
+
+    apiClient
+      .get("/examiner/me/assignment")
+      .then((res) => {
+        const data = res?.data;
+        if (data?.bank_details_completed) {
+          localStorage.setItem("examiner_bank_details_updated", "true");
+        }
+        if (data?.bank_details) {
+          localStorage.setItem("examiner_bank_details", JSON.stringify(data.bank_details));
+          applySavedBankDetails(data.bank_details);
+        }
+      })
+      .catch(() => {});
   }, []);
 
   const [errors, setErrors] = useState({});
   const [ifscVerified, setIfscVerified] = useState(false);
+  const [verifying, setVerifying] = useState(false);
 
   // Automatically clear errors for any field that has a value
   useEffect(() => {
@@ -115,10 +130,14 @@ function BankDetails() {
   };
 
   const handleCancel = () => {
-    alert("Filling all Evaluator Profile & Bank Details is mandatory. Please complete every field and click 'Update Details' to proceed.");
+    if (localStorage.getItem("examiner_bank_details_updated") === "true") {
+      navigate('/examiner/subjects');
+      return;
+    }
+    alert("Filling all Evaluator Profile & Bank Details is mandatory on first login. Please complete every field and click 'Update Details' to proceed.");
   };
 
-  const handleUpdate = () => {
+  const handleUpdate = async () => {
     const newErrors = {};
     const requiredFields = [
       'examinerId', 'evaluatorName', 'mobile', 'email', 'bankNameAsPerAccount',
@@ -141,14 +160,30 @@ function BankDetails() {
       if (emailErr) newErrors.email = emailErr;
     }
 
+    if (formData.accountNumber && formData.confirmAccountNumber && formData.accountNumber !== formData.confirmAccountNumber) {
+      newErrors.confirmAccountNumber = "Account numbers do not match.";
+    }
+
     if (Object.keys(newErrors).length > 0) {
       setErrors(newErrors);
       return;
     }
 
-    if (formData.accountNumber !== formData.confirmAccountNumber) {
-      setErrors(prev => ({ ...prev, confirmAccountNumber: "Account numbers do not match." }));
+    // Cross-check Evaluator Profile fields against DB and persist bank details
+    setVerifying(true);
+    try {
+      await apiClient.post("/examiner/me/bank-details", formData);
+    } catch (err) {
+      const backendErrors = err?.response?.data?.detail?.errors;
+      if (backendErrors && typeof backendErrors === "object") {
+        setErrors(prev => ({ ...prev, ...backendErrors }));
+      } else {
+        const msg = err?.response?.data?.detail || "Unable to verify Evaluator Profile against database. Please try again.";
+        alert(typeof msg === "string" ? msg : "Profile verification failed.");
+      }
       return;
+    } finally {
+      setVerifying(false);
     }
 
     // Save details and set mandatory completed flag
@@ -372,9 +407,10 @@ function BankDetails() {
             <button
               type="button"
               onClick={handleUpdate}
+              disabled={verifying}
               className="update-btn"
             >
-              Update Details
+              {verifying ? "Verifying..." : "Update Details"}
             </button>
           </div>
         </section>

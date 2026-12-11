@@ -1,10 +1,30 @@
+import { useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import Navbar from "../../shared/components/Navbar";
 import Footer from "../../shared/components/Footer";
 import AdminLoginCard from "../components/AdminLoginCard";
 
+const clearAdminSession = () => {
+  const adminToken = localStorage.getItem("adminToken") || localStorage.getItem("admin_token");
+  const accessToken = localStorage.getItem("access_token");
+  if (adminToken && accessToken === adminToken) {
+    localStorage.removeItem("access_token");
+  }
+  localStorage.removeItem("adminToken");
+  localStorage.removeItem("admin_token");
+  localStorage.removeItem("token_type");
+  localStorage.removeItem("admin_user");
+  localStorage.removeItem("admin");
+};
+
 function AdminLoginPage() {
   const navigate = useNavigate();
+
+  useEffect(() => {
+    clearAdminSession();
+    window.addEventListener("pageshow", clearAdminSession);
+    return () => window.removeEventListener("pageshow", clearAdminSession);
+  }, []);
 
   return (
     <div className="h-screen flex flex-col bg-white admin-login-page overflow-hidden">

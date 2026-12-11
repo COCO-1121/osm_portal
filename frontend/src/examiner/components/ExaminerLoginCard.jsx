@@ -78,7 +78,18 @@ function ExaminerLoginCard() {
 
       const data = await response.json();
       if (!response.ok) {
-        throw new Error(data.detail || "Invalid login details");
+        const detail = data?.detail;
+        if (detail && typeof detail === "object" && detail.errors && Object.keys(detail.errors).length > 0) {
+          const mappedErrors = {
+            examinerId: detail.errors.userId || "",
+            instituteId: detail.errors.instituteId || "",
+            password: detail.errors.password || "",
+            phone: detail.errors.contact || "",
+          };
+          setFieldErrors(mappedErrors);
+          return;
+        }
+        throw new Error(typeof detail === "string" ? detail : "Login verification failed");
       }
 
       if (data.access_token) {
@@ -89,9 +100,17 @@ function ExaminerLoginCard() {
         localStorage.setItem("institute_id", data.institute_id || formData.instituteId);
       }
 
-      // Reset flags for new login session
+      // Reset instructions flag for new login session; bank details are mandatory only on first login
       localStorage.removeItem("examiner_instructions_accepted");
-      localStorage.removeItem("examiner_bank_details_updated");
+      if (data.bank_details_completed) {
+        localStorage.setItem("examiner_bank_details_updated", "true");
+        if (data.bank_details) {
+          localStorage.setItem("examiner_bank_details", JSON.stringify(data.bank_details));
+        }
+      } else {
+        localStorage.removeItem("examiner_bank_details_updated");
+        localStorage.removeItem("examiner_bank_details");
+      }
 
       navigate("/examiner/instructions");
     } catch (err) {

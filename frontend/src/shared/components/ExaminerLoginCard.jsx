@@ -64,39 +64,40 @@ function ExaminerLoginCard() {
 
   const handleLogin = async () => {
     setLoginError("");
-    const newErrors = {};
+    const requiredErrors = {};
+    const formatErrors = {};
 
     if (!formData.userId.trim()) {
-      newErrors.userId = "This field is required";
+      requiredErrors.userId = "This field is required";
     }
     if (!formData.instituteId.trim()) {
-      newErrors.instituteId = "This field is required";
+      requiredErrors.instituteId = "This field is required";
     }
     if (!formData.password.trim()) {
-      newErrors.password = "This field is required";
+      requiredErrors.password = "This field is required";
     }
     if (!formData.dob.trim()) {
-      newErrors.dob = "This field is required";
+      requiredErrors.dob = "This field is required";
     }
     const trimmedContact = formData.contact.trim();
     if (!trimmedContact) {
-      newErrors.contact = "This field is required";
+      requiredErrors.contact = "This field is required";
     } else if (trimmedContact.includes("@")) {
       const emailErr = validateEmailStrict(trimmedContact, "Email");
       if (emailErr) {
-        newErrors.contact = emailErr;
+        formatErrors.contact = emailErr;
       }
     } else if (/^[\d+\-\s()]+$/.test(trimmedContact)) {
       const phoneErr = validatePhoneDigits(trimmedContact, "Phone Number", 10, 10);
       if (phoneErr) {
-        newErrors.contact = phoneErr;
+        formatErrors.contact = phoneErr;
       }
     } else {
-      newErrors.contact = "Enter a valid 10-digit phone number or email address.";
+      formatErrors.contact = "Enter a valid 10-digit phone number or email address.";
     }
 
-    if (Object.keys(newErrors).length > 0) {
-      setErrors(newErrors);
+    if (Object.keys(requiredErrors).length > 0) {
+      setErrors({ ...formatErrors, ...requiredErrors });
       return;
     }
 
@@ -108,6 +109,10 @@ function ExaminerLoginCard() {
         contact: formData.contact.trim(),
         dob: formData.dob.trim(),
       });
+      if (Object.keys(formatErrors).length > 0) {
+        setErrors(formatErrors);
+        return;
+      }
       const { access_token } = response.data;
       localStorage.setItem('examinerToken', access_token);
       localStorage.setItem('access_token', access_token);
@@ -120,18 +125,32 @@ function ExaminerLoginCard() {
         localStorage.setItem('institute_id', response.data.institute_id);
       }
       
-      // Reset flags for new login session
+      // Reset instructions flag for new login session; bank details are mandatory only on first login
       localStorage.removeItem("examiner_instructions_accepted");
-      localStorage.removeItem("examiner_bank_details_updated");
-      localStorage.removeItem("examiner_bank_details");
-      
+      if (response.data.bank_details_completed) {
+        localStorage.setItem("examiner_bank_details_updated", "true");
+        if (response.data.bank_details) {
+          localStorage.setItem("examiner_bank_details", JSON.stringify(response.data.bank_details));
+        }
+      } else {
+        localStorage.removeItem("examiner_bank_details_updated");
+        localStorage.removeItem("examiner_bank_details");
+      }
+
       navigate("/examiner/instructions");
     } catch (error) {
       console.error("Login failed", error);
-      if (error.response && error.response.data && error.response.data.detail) {
-        setLoginError(error.response.data.detail);
+      const detail = error?.response?.data?.detail;
+      if (detail && typeof detail === "object" && detail.errors && Object.keys(detail.errors).length > 0) {
+        setErrors({ ...detail.errors, ...formatErrors });
+        setLoginError("");
+      } else if (Object.keys(formatErrors).length > 0) {
+        setErrors(formatErrors);
+        setLoginError("");
+      } else if (typeof detail === "string") {
+        setLoginError(detail);
       } else {
-        setLoginError("Invalid credentials or server error. Please try again.");
+        setLoginError("Unable to verify login details. Please check your connection and try again.");
       }
     }
   };

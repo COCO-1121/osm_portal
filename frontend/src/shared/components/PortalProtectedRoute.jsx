@@ -1,12 +1,34 @@
 import { useEffect, useState } from "react";
 import { Navigate, Outlet, useLocation } from "react-router-dom";
 
+const isJwtExpired = (token) => {
+  try {
+    const parts = token.split(".");
+    if (parts.length !== 3) return true;
+    const base64 = parts[1].replace(/-/g, "+").replace(/_/g, "/");
+    const padded = base64 + "=".repeat((4 - (base64.length % 4)) % 4);
+    const payload = JSON.parse(atob(padded));
+    if (payload?.exp && payload.exp * 1000 <= Date.now()) {
+      return true;
+    }
+    return false;
+  } catch {
+    return true;
+  }
+};
+
 function checkKeysAuthorized(tokenKeys, validateSession) {
-  const hasToken = tokenKeys.some((key) => {
-    const val = localStorage.getItem(key);
-    return Boolean(val && val.trim());
-  });
-  if (!hasToken) return false;
+  let hasValidToken = false;
+  for (const key of tokenKeys) {
+    const val = localStorage.getItem(key)?.trim();
+    if (!val) continue;
+    if (isJwtExpired(val)) {
+      localStorage.removeItem(key);
+    } else {
+      hasValidToken = true;
+    }
+  }
+  if (!hasValidToken) return false;
   if (typeof validateSession === "function") {
     return Boolean(validateSession());
   }

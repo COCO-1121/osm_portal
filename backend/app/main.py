@@ -237,6 +237,8 @@ def startup_event():
             with eng.connect() as conn:
                 conn.execute(text("ALTER TABLE users ADD COLUMN IF NOT EXISTS dob VARCHAR(20);"))
                 conn.execute(text("ALTER TABLE users ALTER COLUMN phone TYPE VARCHAR(30);"))
+                conn.execute(text("ALTER TABLE users ADD COLUMN IF NOT EXISTS bank_details_completed BOOLEAN NOT NULL DEFAULT FALSE;"))
+                conn.execute(text("ALTER TABLE users ADD COLUMN IF NOT EXISTS bank_details TEXT;"))
                 conn.commit()
         except Exception as e:
             logger.warning(f"Failed auto-migrate users columns: {e}")
